@@ -42,8 +42,6 @@
 !/medical/*.css
 !/gym/*.js
 !/gym/*.css
-!/refills/*.js
-!/refills/*.css
 
 # 3) Never upload these, even if they match an allowed rule above
 PRIVATE.md

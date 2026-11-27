@@ -471,29 +471,7 @@ export async function render(root, { path = [] } = {}) {
     return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [editForm])]);
   }
 
-  // REF-3: a refill's expense is changed only in 🔄 Refills, so the two never disagree.
-  function refillRow(expense) {
-    const amount = formatMoney(expense.amountPaise);
-    if (expense.id === editingId) {
-      return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main stack' }, [
-        el('div', { className: 'list-item__title', text: `${catText(expense.category)} · ${amount}` }),
-        el('p', { className: 'muted', text: 'This comes from 🔄 Refills. Change or delete it there, so both always match.' }),
-        el('div', { className: 'btn-row' }, [
-          button({ label: 'Close', variant: 'secondary', onClick: () => { editingId = null; refresh(); } }),
-          el('a', { className: 'btn btn--primary mod-refills', href: `#/refills/refill/${expense.refillId}` }, [el('span', { text: '🔄 Edit in Refills' })]),
-        ]),
-      ])]);
-    }
-    return listItem({
-      title: `${catText(expense.category)} · 🔄 Refill`,
-      subtitle: [methodLabel(expense.paymentMethod), expense.note].filter(Boolean).join(' · '),
-      meta: amount,
-      onClick: () => { editingId = expense.id; refresh(); },
-    });
-  }
-
   function expenseRow(expense) {
-    if (expense.source === 'refill') return refillRow(expense);
     if (expense.id === editingId) return editRow(expense);
     const amount = formatMoney(expense.amountPaise);
     const details = [methodLabel(expense.paymentMethod), expense.note].filter(Boolean).join(' · ');

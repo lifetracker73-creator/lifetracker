@@ -33,9 +33,12 @@ export const STORES = {
   gymSets:     { dateField: null },   // GYM-2: one exercise done inside a session
   gymExercises: { dateField: null },  // GYM-2: exercise library
   gymRoutines: { dateField: null },   // GYM-5: saved routines
-  refillItems: { dateField: null },   // REF-1: 🔄 things I buy again and again
-  refills:     { dateField: 'date' }, // REF-2: one refill of an item
 };
+
+// FO-0 (27 Nov 2026): 🔄 Refills was removed. Its two drawers stay on the phone untouched (nothing is
+// destroyed), but they are no longer synced or shown. They are read only for the "📦 Refills archive"
+// download (listArchived) and are still kept in full backups.
+export const ARCHIVED = ['refillItems', 'refills'];
 
 const SETTINGS = 'settings'; // one row per module, keyed by module name
 
@@ -59,7 +62,7 @@ const migrations = [
   (db) => {
     const v1 = { ...STORES, markers: { dateField: null }, reports: { dateField: 'date' } };
     // Drawers added by later versions are made by their own step below (on a new phone too).
-    for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines', 'refillItems', 'refills']) {
+    for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines']) {
       delete v1[later];
     }
     for (const [name, { dateField }] of Object.entries(v1)) {
@@ -104,6 +107,34 @@ const migrations = [
   (db) => {
     db.createObjectStore('refillItems', { keyPath: 'id' });
     db.createObjectStore('refills', { keyPath: 'id' }).createIndex('date', 'date');
+  },
+  // Version 8 (FO-0, 27 Nov 2026): Refills was removed. Expenses it made become normal Money expenses:
+  // only the link (`source: 'refill'`, `refillId`) is taken off; date, amount, category, payment and note stay.
+  // Each changed expense is queued so the Google Sheet gets the same change. Refills changes still
+  // waiting to be sent are dropped (the Sheet's Refills tab is archived). The Refills drawers are kept.
+  (db, tx) => {
+    const outbox = tx.objectStore(OUTBOX);
+    const cursor = tx.objectStore('expenses').openCursor();
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) return;
+      const e = c.value;
+      if (e.source === 'refill' || 'refillId' in e) {
+        const { source, refillId, ...rest } = e;
+        const record = source && source !== 'refill' ? { ...rest, source } : rest;
+        record.updatedAt = nowIso();
+        c.update(record);
+        queueChange(outbox, 'expenses', 'upsert', record);
+      }
+      c.continue();
+    };
+    const waiting = outbox.openCursor();
+    waiting.onsuccess = () => {
+      const c = waiting.result;
+      if (!c) return;
+      if (ARCHIVED.includes(c.value.store)) c.delete();
+      c.continue();
+    };
   },
 ];
 
@@ -340,6 +371,14 @@ export async function list(storeName) {
   });
 }
 
+/** FO-0: every record in one of the kept Refills drawers (ARCHIVED), for the Refills archive download. */
+export async function listArchived(storeName) {
+  if (!ARCHIVED.includes(storeName)) throw new Error(`"${storeName}" is not an archived drawer`);
+  const db = await openDb();
+  if (!db.objectStoreNames.contains(storeName)) return [];
+  return done(db.transaction(storeName).objectStore(storeName).getAll());
+}
+
 /** Records for one date ('YYYY-MM-DD'). */
 export async function listByDate(storeName, date) {
   return listByDateRange(storeName, date, date);
@@ -431,7 +470,7 @@ function base64ToBuffer(text) {
 /** Everything saved on this phone, ready to be turned into a backup file. Never includes the sync link or key. */
 export async function exportAll() {
   const db = await openDb();
-  const names = Object.keys(STORES);
+  const names = [...Object.keys(STORES), ...ARCHIVED]; // FO-0: the kept Refills drawers stay in backups
   const tx = db.transaction([...names, SETTINGS, FILES]);
   const stores = {};
   for (const name of names) stores[name] = await done(tx.objectStore(name).getAll());
@@ -454,7 +493,7 @@ export function checkBackup(backup) {
   if (!backup.stores || typeof backup.stores !== 'object') throw bad();
   const isRecord = (r) => r && typeof r === 'object' && typeof r.id === 'string' && r.id;
   const counts = {};
-  for (const name of Object.keys(STORES)) {
+  for (const name of [...Object.keys(STORES), ...ARCHIVED]) {
     const rows = backup.stores[name] ?? [];
     if (!Array.isArray(rows) || !rows.every(isRecord)) throw bad();
     counts[name] = rows.length;
@@ -478,11 +517,25 @@ export async function importAll(backup) {
   const files = (backup.files ?? []).map((f) => ({ ...f, data: f.data ? base64ToBuffer(f.data) : null }));
   const db = await openDb();
   const names = Object.keys(STORES);
-  const tx = db.transaction([...names, SETTINGS, FILES, OUTBOX], 'readwrite');
+  const tx = db.transaction([...names, ...ARCHIVED, SETTINGS, FILES, OUTBOX], 'readwrite');
   const outbox = tx.objectStore(OUTBOX);
+  // FO-0: the kept Refills drawers are put back as they are, but never queued for the Sheet.
+  for (const name of ARCHIVED) {
+    const store = tx.objectStore(name);
+    store.clear();
+    for (const record of backup.stores[name] ?? []) store.put(record);
+  }
   for (const name of names) {
     const store = tx.objectStore(name);
-    const incoming = backup.stores[name] ?? [];
+    let incoming = backup.stores[name] ?? [];
+    // FO-0: an older backup's Refills expenses come back as normal expenses (the link is dropped, like migration 8).
+    if (name === 'expenses') {
+      incoming = incoming.map((e) => {
+        if (e.source !== 'refill' && !('refillId' in e)) return e;
+        const { source, refillId, ...rest } = e;
+        return source && source !== 'refill' ? { ...rest, source } : rest;
+      });
+    }
     const keep = new Set(incoming.map((r) => r.id));
     const old = await done(store.getAll());
     for (const record of old) {

@@ -58,7 +58,8 @@ have to think about backups. Reliability and security come before features. Keep
   (foods, categories, books) go into the year they were created. If an edit moves an entry
   to another year, it is removed from the old year's file.
 - Exactly 8 tabs, one per module: Water, Sleep, Weight, Food, Expenses, Tasks, Reading, Medical log.
-  (Later: "Gym log" added in GYM-1 and "Refills" in REF-1, making 10.)
+  (Later: "Gym log" added in GYM-1 and "Refills" in REF-1, making 10. On 27 Nov 2026 FO-0 archives "Refills"
+  as "Refills (archived)" and FO-1 adds "Find Out - Profile", "Find Out - Expenses" and "Find Out - Screen time".)
   Modules that save more than one kind of thing share their tab, with a "Type" column first:
   Food (Food log / Food library / Recipe), Expenses (Expense / Category),
   Reading (Book / Check-in / Weekly reflection). Medical log holds only visits, one row each.
@@ -348,59 +349,125 @@ The Sheet has no Summary tab, so no Sheet summaries are added.
 
 ---
 
-## REFILLS: Refills 🔄 (added 25 Nov 2026)
-Regular things I buy again and again (gas cylinder, rice, milk, water can, internet plan) and what they
-cost me per day. Folder `refills/`, screen `#/refills`, its own pastel accent (`mod-refills`, a soft teal), emoji 🔄.
+## REFILLS: removed 27 Nov 2026 (replaced by ⏳ Find Out)
+Refills (REF-1…7, built 25 Nov 2026) is taken out by FO-0. What happens to its data:
+- **Archive first:** all Refills items and refills go into an Excel file I keep outside the project folder
+  (never uploaded). The app keeps a one-time "📦 Download Refills archive" button in Settings → Backup as long as
+  any Refills data is left on the phone, so the archive can be made on the phone that holds the real data.
+- **Money expenses stay:** expenses that Refills made become normal Money expenses. Only the link is removed
+  (storage migration drops `source: 'refill'` and `refillId`); the note, amount, date and category stay, and they
+  can now be edited and deleted in Money like any other expense.
+- **Reminder tasks stay:** any "🔄 Refill …" tasks already in ✅ Tasks stay as normal tasks.
+- **Google Sheet:** the "Refills" tab in each yearly file is renamed "Refills (archived)" (not deleted) by the
+  Apps Script, and nothing is sent to it any more. Refill rows still waiting in the outbox are dropped.
+- **Removed from the app:** Refills screen, Home tile and card, Customise menu / More entry, Quick add entry, buddy
+  line, Excel export sheet, sync, the 🔄 tag in Money and the "Refills per day" line in Money → 📈 Daily spend
+  (the Daily spend chart itself stays). `refills/index.js` and `core/refills.js` are deleted.
+- The two Refills drawers stay on the phone untouched (no data is destroyed); they are no longer synced, shown or
+  put in the Excel export. The full JSON backup still includes them.
 
-**Item (drawer `refillItems`):** `name`, `unit` (can / kg / litre / pack / month, or my own typed unit),
-`categoryId` (a Money category), `remind` (yes/no), `remindDaysBefore` (default 1).
-**Refill (drawer `refills`):** `itemId`, `date`, `quantity` (number, decimals allowed),
-`pricePerUnitPaise`, `vendor` (optional; names used before are suggested), `note` (optional),
-`paymentMethod` (UPI / cash / card / other, same as Money, because the matching expense needs it),
-`expenseId` (the linked Money expense), `taskId` (the linked reminder task, if any).
-Total = quantity × price per unit, rounded to whole paise; worked out on screen, not stored.
+---
 
-**Worked out per item (needs at least 2 refills, otherwise "Not enough data yet")**
-- Average days a refill lasts: average gap between refill dates (last 6 refills).
-- Cost per day: money spent on those refills (all but the newest) ÷ days between the first and the newest.
-- Price change: price per unit now vs the first and the previous refill (₹ and %), with a small line chart.
-- Expected next refill: last refill date + average days ("in 4 days" / "2 days late").
-- Optional reminder: a task in Tasks ("🔄 Refill Gas cylinder", due on the expected date minus `remindDaysBefore`).
-  Logging the next refill marks it done and makes the next one; switching the reminder off deletes it.
+## FINDOUT: Find Out ⏳ (added 27 Nov 2026)
+See my life, money and screen time in honest, motivating numbers. Never morbid: the wording is about time I
+still have and can win back ("weeks ahead of you", "time you can take back"), never death.
+Folder `findout/`, screen `#/findout`, its own pastel accent (`mod-findout`, the soft teal freed by Refills),
+emoji ⏳. Tabs: 🗓️ Life, 💰 Time = money, 📱 Screen time, ⚙️ Settings.
 
-**"Daily cost of living" card:** total cost per day of all items that have enough data, and per month (× 30),
-with a short list of each item's share.
+**Privacy:** salary, date of birth and every personal number are typed in by me and stored only on my phone, my
+backups and my own Google Sheet. They never appear in code, sample data, docs, commits or GitHub. Any example in
+the app is clearly fake (e.g. "₹50,000", "Netflix ₹500").
 
-**Link to Money (no double counting, no duplicates)**
-- Saving a refill also saves one expense in Money: date, total, the item's category, payment method,
-  note "🔄 Refill: <item> (<quantity> <unit>)", and new optional fields `source: 'refill'` and `refillId`.
-  Old expenses don't change and need no migration.
-- Editing the refill updates that same expense; deleting it removes it (Undo brings both back).
-- In Money, a refill expense shows a 🔄 Refill tag. Opening it says "This comes from Refills" with a button to
-  edit it there, so the two can never disagree.
-- On opening Refills, a quick check repairs any refill whose expense is missing and removes any extra copy.
-- Money totals count each refill once (as its expense). The refill baseline below is only a guide line,
-  never added on top.
+### Saved data (new drawers, storage migration version 8; existing data untouched)
+**Profile (drawer `findoutProfile`, a single record):**
+- Part A: `birthDate` ('YYYY-MM-DD'), `expectAge` (whole years, e.g. 80),
+  `hours` ({ sleep, ready, travel, chores, cooking, work }: average hours per day, 0–24, 1 decimal, each optional).
+- Part B: `salaryPaise` (monthly), `workDaysPerWeek` (1–7), `offDaysPerYear` (holidays + leave), `workHoursPerDay`.
+**Recurring expense (drawer `findoutExpenses`):** `name`, `amountPaise`, `frequency` (monthly / quarterly /
+yearly / custom), `customEvery` + `customUnit` (days / weeks / months, only for custom), `categoryId`
+(a Money category), `addToMoney` (yes/no), `firstDue` ('YYYY-MM-DD', needed only when `addToMoney`),
+`paymentMethod` (UPI / cash / card / other, only when `addToMoney`), `postedUntil` (last due date already put
+in Money; stops duplicates), `note` (optional).
+**Screen time update (drawer `findoutScreen`, one per date, saving again on the same date replaces it):**
+`date`, `totalMin` (total daily screen time), `apps` (up to 5 × { `name`, `minutes`, `tag`: productive /
+doomscrolling / mixed }).
+**Settings (not synced):** `hideCountdown` (yes/no, default no), `screenReminder` (yes/no, default no),
+`reminderDay` (mon…sun, default sun).
 
-**Money daily spend view (new Money screen):** a bar chart of actual spend per day (last 30 days, from expenses)
-with a flat "regular refills per day" line from the Daily cost of living, plus the average daily spend.
-Because Money can't import from Refills, the cost-per-day maths lives in one small shared helper in `core/`.
+### Part A: 🗓️ Life in weeks
+- Weeks lived = whole weeks since `birthDate`. Total weeks = `expectAge` × 365.25 ÷ 7. Weeks ahead = total − lived.
+- Life grid: one dot per week, one row per year (52 dots), lived weeks filled in the accent, this week glowing,
+  weeks ahead soft. Drawn as one picture (not thousands of boxes) so it stays fast at 360px.
+- Daily averages (optional): sleep, getting ready, travel, chores, cooking/eating, work. Sleep is pre-filled with
+  my 30-day average from 😴 Sleep if there is one ("from your Sleep log"); work can be pre-filled from Part B
+  (work hours × working days per year ÷ 365). Total over 24 h shows a gentle error.
+- Insight: for each activity, the % of a day and how many of my weeks ahead it takes
+  (weeks ahead × hours ÷ 24), plus "✨ Truly free: X weeks ahead" (the hours left after all of them).
+- `hideCountdown` hides weeks lived / ahead and the grid everywhere (Home too); the activity % still show.
 
-**Sync and export:** Google Sheet tab "Refills" with a "Type" column first (Item / Refill) and a column for every
-field (Item, Unit, Money category, Reminder, Days before, Date, Quantity, Price per unit (₹), Total (₹), Vendor,
-Payment method, Note), names instead of IDs; the matching expenses still go to the Expenses tab as usual.
-Same sync rules, Apps Script tab list, automatic new tab in existing yearly files and Excel sheet as Gym.
-The Sheet has no Summary tab, so no Sheet summaries are added.
+### Part B: 💰 Your time = your money
+- Working days per year = work days per week × 52 − holidays/leave.
+- Hourly salary = (monthly salary × 12) ÷ (working days per year × working hours per day). Shown with the formula
+  in simple words, e.g. "₹50,000 × 12 months ÷ (250 days × 8 hours) = ₹300 an hour".
+- Recurring expenses list: add, edit, delete (Undo). Monthly equivalent: monthly × 1, quarterly ÷ 3, yearly ÷ 12,
+  custom by its days / weeks / months (1 month = 365.25 ÷ 12 days).
+- For each expense and in total: cost per hour of life (yearly ÷ 365.25 ÷ 24), per day, per month, and work time
+  needed per month at my hourly salary ("51 min of work per month", "1 day 3 h of work per month").
+- Total insight: "Your fixed costs take X working days every month" (monthly total ÷ (hourly × hours per day))
+  and "X% of your salary".
+- Without a salary only the money numbers show, with a friendly "Add your salary in ⚙️ Settings to see work time".
+
+**Into 💸 Money (optional, per item):** when `addToMoney` is on, each due date (from `firstDue`, stepping by the
+frequency) that has arrived and is after `postedUntil` becomes one normal Money expense (date = due date, amount,
+category, payment method, note "⏳ <name>"), and `postedUntil` moves forward. Runs when the app opens.
+New optional expense fields `source: 'findout'` and `findoutExpenseId`; old expenses don't change. Because of
+`postedUntil`, an expense I edit or delete in Money is never made again, and nothing is ever doubled. Turning
+`addToMoney` on starts from the next due date on or after today (never backfills old months). These expenses
+are normal Money expenses (edit / delete freely) with a small "⏳" tag.
+
+### Part C: 📱 Screen time reality
+- The app can't read screen time, so I type it in: total per day and my top 5 apps (name, hours/minutes per day,
+  tag Productive / Doomscrolling / Mixed). Screen time not covered by the 5 apps counts as "Other".
+- A "How do I find these numbers?" card: Android → Settings → Digital Wellbeing & parental controls (daily
+  average and app list); iPhone → Settings → Screen Time → See All App & Website Activity (Week shows the daily
+  average). Wording kept general because phone menus differ a little.
+- Each update is saved with its date; a list of past updates (edit / delete, Undo). The numbers below use the
+  latest update.
+- Optional weekly reminder: on the chosen day, if I haven't updated for 7 days, Home shows a "📱 Time to update your
+  screen time" banner and a phone notification (when the app is open or recently used, same as Tasks reminders).
+- Projections if I continue: total hours and years (hours ÷ 24 ÷ 365.25) over the next 5 years, 10 years and the
+  rest of my life (years ahead from Part A; hidden if Part A isn't filled), and the % of my waking hours
+  (24 − sleep), each split Productive / Doomscrolling / Mixed / Other.
+- 🥧 My average day (doughnut chart): sleep, work, the other Part A activities, productive screen, doomscrolling,
+  mixed + other screen, and truly free time. If the total is over 24 h, a gentle note asks me to check the numbers.
+- 📉 Doomscrolling trend: line chart of doomscrolling hours per day across my updates (needs 2 updates).
+- Encouraging insights from simple rules (no AI), e.g. "Cutting doomscrolling by 30 min a day gives you back
+  7.6 days a year", "Your doomscrolling is down 40 min since 3 Nov 🎉", "Your productive screen time is 2 h a day,
+  nice". Shown only when they make sense; 3 at most.
+- `core/charts.js` gets one new `doughnutChart()` in the house style (Chart.js already has it; nothing new loaded).
+
+### Home, menu, sync and export
+- Home tile and Today card (e.g. "1,820 weeks ahead · 6.2 truly free h a day", or with the countdown hidden
+  "Fixed costs: 3.1 work days a month"), Customise menu and More entry, buddy line.
+- Google Sheet tabs "Find Out - Profile", "Find Out - Expenses", "Find Out - Screen time" with readable columns
+  (e.g. Date of birth, Expect to live to, Sleep (h), Monthly salary (₹), Amount (₹), Frequency, Category by name,
+  Add to Money, Total screen time (h), App 1 … App 5 with hours and tag). Same add / edit / delete / offline outbox /
+  no duplicates as every module. Apps Script gets the 3 tabs added (paste the new Code.gs into Google once).
+  The Excel export (CORE-7) gets the same 3 sheets. Everything works offline.
 
 | Code | Unit |
 |---|---|
-| REF-1 | Refills screen, accent and 🔄 in the Customise menu / More and Home tiles; items: add / edit / delete (name, unit incl. my own, Money category); "Refills" Sheet tab and Excel sheet |
-| REF-2 | Log a refill: date, quantity, price per unit, live total, vendor with suggestions, payment method, note; refills list per item; edit / delete (Undo) |
-| REF-3 | Money link: each refill creates / updates / removes its matching expense tagged 🔄 Refill; refill expenses in Money open in Refills; repair check for missing or duplicate links |
-| REF-4 | Per-item numbers: average days a refill lasts, cost per day, price change with a small chart, expected next refill date |
-| REF-5 | Optional next-refill reminder per item, kept as a task in Tasks |
-| REF-6 | "Daily cost of living" card (per day and per month) and a Home "Today" card (next refill due, daily cost) |
-| REF-7 | Money daily spend view: actual spend per day chart with the "regular refills per day" line, from a shared helper in `core/` |
+| FO-0 | Remove Refills safely: 📦 Refills archive download (Excel), migration that keeps Refills expenses as normal Money expenses, Sheet tab renamed "Refills (archived)" and no longer synced, Refills taken out of Home, Customise menu, More, Quick add, buddy, Excel export, sync, Money and the cache list |
+| FO-1 | ⏳ Find Out screen, accent, tabs, Home tile and Customise menu / More entry; 3 new drawers (migration 8); ⚙️ Settings with every input (Part A, Part B, hide countdown, reminder); 3 Sheet tabs and Excel sheets |
+| FO-2 | 🗓️ Life in weeks: weeks lived, weeks ahead, life grid; hide-countdown setting respected |
+| FO-3 | Daily averages (sleep pre-filled from 😴 Sleep, work from Part B), % and weeks ahead per activity, "✨ truly free" weeks |
+| FO-4 | 💰 Hourly salary with the formula in simple words |
+| FO-5 | Recurring expenses: add / edit / delete (Undo), per item and total cost per hour of life, day, month and work time; "X working days every month" and "% of salary" |
+| FO-6 | Optional "Add to 💸 Money on its due date" per expense, made when the app opens, no duplicates, ⏳ tag in Money |
+| FO-7 | 📱 Screen time updates: total + top 5 apps with tags, "How do I find these numbers?" help, past updates list, optional weekly reminder |
+| FO-8 | Screen time projections (5 years, 10 years, rest of life, % of waking hours, split by tag) and up to 3 encouraging insights |
+| FO-9 | 🥧 My average day doughnut chart (new `doughnutChart()` in `core/charts.js`) and 📉 doomscrolling trend line |
+| FO-10 | Home Today card with live Find Out numbers and buddy line |
 
 ---
 
@@ -582,7 +649,7 @@ sugar, sodium and source, as a file on my laptop for me to check against a packe
 ## Suggested build order
 CORE-1 → CORE-2 → CORE-3 → CORE-4 → CORE-5 → WTR-1 → SHEETS-SYNC → WTR-2 → CORE-6 → WTR-3 → WGT-1…3 →
 SLP-1…2 → MON-1…6 → TSK-1…2 → CORE-9 → TSK-3…4 → RDG-1…4 → FOOD-1…6 → MED-1…6 →
-CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…15 → FOOD-7…12
+CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…15 → FO-0…10 → FOOD-7…12
 
 ---
 

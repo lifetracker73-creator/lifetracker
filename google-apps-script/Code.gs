@@ -9,8 +9,12 @@
  * - It can only see files and folders it created itself (permission "drive.file").
  */
 
-const TABS = ['Water', 'Sleep', 'Weight', 'Food', 'Expenses', 'Tasks', 'Reading', 'Medical log', 'Gym log', 'Refills'];
+const TABS = ['Water', 'Sleep', 'Weight', 'Food', 'Expenses', 'Tasks', 'Reading', 'Medical log', 'Gym log'];
 const ALLOWED_TABS = TABS.concat(['Other']);
+// FO-0 (27 Nov 2026): Refills was removed from the app. Its old tab is renamed, kept (never deleted)
+// and never written to again.
+const OLD_REFILLS_TAB = 'Refills';
+const ARCHIVED_REFILLS_TAB = 'Refills (archived)';
 const TAIL = ['ID', 'Created', 'Updated']; // always the last columns
 const FOLDER_NAME = 'LifeTracker';
 const REPORTS_NAME = 'Reports';
@@ -349,7 +353,33 @@ function yearFile_(year, create) {
     props.deleteProperty('READY_' + year);
   }
   if (!props.getProperty('READY_' + year)) finishYearFile_(id, year);
+  if (!props.getProperty('REFILLS_ARCHIVED_' + year)) archiveRefillsTab_(id, year);
   return id;
+}
+
+/** FO-0: rename the old "Refills" tab to "Refills (archived)" once per year file. Its rows are kept as they are. */
+function archiveRefillsTab_(id, year) {
+  try {
+    const info = sheetInfo_(id);
+    const old = info[OLD_REFILLS_TAB];
+    if (old && !info[ARCHIVED_REFILLS_TAB]) {
+      Sheets.Spreadsheets.batchUpdate({
+        requests: [{ updateSheetProperties: { properties: { sheetId: old.sheetId, title: ARCHIVED_REFILLS_TAB }, fields: 'title' } }],
+      }, id);
+    }
+    PropertiesService.getScriptProperties().setProperty('REFILLS_ARCHIVED_' + year, 'yes');
+  } catch (err) {
+    console.error('Archive Refills tab: ' + ((err && err.message) || err)); // tried again on the next save
+  }
+}
+
+/** Run from the editor if you like: archives the Refills tab in every year file now (2020 to next year). */
+function archiveRefillsNow() {
+  const next = new Date().getFullYear() + 1;
+  for (let year = 2020; year <= next; year++) {
+    const id = yearFile_(year, false);
+    if (id) Logger.log('LifeTracker ' + year + ': Refills tab archived ✅');
+  }
 }
 
 /**
@@ -372,7 +402,8 @@ function finishYearFile_(id, year) {
   });
   step('remove Sheet1', () => {
     const info = sheetInfo_(id);
-    const extra = Object.keys(info).filter((t) => ALLOWED_TABS.indexOf(t) < 0);
+    const keep = ALLOWED_TABS.concat([OLD_REFILLS_TAB, ARCHIVED_REFILLS_TAB]); // FO-0: never delete the Refills tab
+    const extra = Object.keys(info).filter((t) => keep.indexOf(t) < 0);
     extra.forEach((t) => {
       const used = Sheets.Spreadsheets.Values.get(id, quote_(t) + '!A1:Z5').values;
       if (!used) Sheets.Spreadsheets.batchUpdate({ requests: [{ deleteSheet: { sheetId: info[t].sheetId } }] }, id);

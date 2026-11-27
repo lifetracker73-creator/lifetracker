@@ -1963,3 +1963,33 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
   (the Log tab held these). Ask if any should come back.
 - Renaming an exercise inside a workout links that row to the new name; past entries keep the old name.
 - The phone gets this at the next "release".
+
+## Plan change (27 Nov 2026): 🔄 Refills replaced by ⏳ Find Out
+- SPEC.md: Refills (REF-1…7) is removed by FO-0; new module ⏳ Find Out (first planned as "Reality Check") with
+  units FO-0 to FO-10: life in weeks, your time = your money, screen time reality.
+
+## FO-0: 🔄 Refills removed safely (27 Nov 2026)
+**Built**
+- 📦 Refills archive: Settings → 💾 Backup shows "📦 Download Refills archive" while there is Refills data on the phone.
+  It saves one Excel file to the phone's Downloads (tabs "Refill items" and "Refills": item, unit, category, date,
+  quantity, price per unit, total, vendor, payment, note). It is made on the phone, so it holds the real data.
+- Expenses made by Refills are now normal 💸 Money expenses: storage migration version 8 takes off only the link
+  (`source: 'refill'`, `refillId`); date, amount, category, payment and note stay. They can be edited and deleted in
+  Money like any other expense, and the change is sent to the Sheet. Restoring an older backup does the same.
+- Refills changes still waiting to be sent to Google are dropped. "🔄 Refill …" tasks in ✅ Tasks stay as normal tasks.
+- Google Apps Script (`Code.gs`): "Refills" is no longer a tab it writes to; in each yearly file the old "Refills" tab
+  is renamed "Refills (archived)" (never deleted) the next time anything syncs. `archiveRefillsNow` can be run from the
+  editor to do it at once. **Paste the new Code.gs into Google once.**
+- Taken out: Refills screen (`refills/index.js`), the shared maths (`core/refills.js`), Home tile, Today card and Quick add
+  entry, Customise menu / More, buddy line, Excel export sheet, sync, the 🔄 tag and "Edit in Refills" in Money, the
+  "Refills per day" line in Money → 📈 Daily spend (the chart stays), the teal colour, the cache list (version 29).
+  A saved menu that had Refills on the bar fills the gap with the next module.
+- The two Refills drawers stay on the phone untouched and are still in full backups, but are not shown, synced or put
+  in the Excel export.
+- Checked at 360px on a test copy with fake data (version 7 → 8): expenses lost the link and were queued, Refills
+  outbox entry dropped, Refills data kept, archive button made the Excel file, Money shows the expenses as normal ones
+  with 🗑️, Daily spend, Home and Excel export have no Refills, "#/refills" goes Home, no errors.
+
+**Known issues**
+- The old notes still start with "🔄 Refill: …" (kept as they were, so you know where they came from).
+- The phone gets this at the next "release". Make the archive on the phone after that release (the button stays).
