@@ -404,10 +404,104 @@ The Sheet has no Summary tab, so no Sheet summaries are added.
 
 ---
 
+## GYM LIBRARY: built-in exercises and routines (added 27 Nov 2026, build before FOOD LIBRARY)
+A ready-made list of about 150 exercises and 4 starter routines that ships with the app, so I (and any friend
+who installs it) can pick exercises instead of typing them.
+
+**Library file `gym/library.js`** (part of the app code, works offline, about 14 KB, no personal data).
+Names and categories only: no descriptions, instructions or images copied from anywhere.
+- Each exercise: `id` (fixed, e.g. `bx-bench-press`, never reused or renamed), `name`, `muscle`
+  (chest / back / shoulders / arms / legs / glutes / core / full body), `equipment`
+  (gym machine / barbell / dumbbell / bodyweight / none), `type` (strength / cardio / yoga / sport).
+- Includes Indian favourites: Surya Namaskar, common yoga asanas (e.g. Tadasana, Vrikshasana, Bhujangasana,
+  Trikonasana, Shavasana), skipping, brisk walking, cricket, badminton, football, swimming, dance.
+- Ready-made routines: Beginner full-body, Push / Pull / Legs (3 routines), Home workout (no equipment),
+  Yoga flow. Each lists built-in exercise ids with suggested sets/reps or minutes.
+- The library only changes with an app release. It is never saved in storage, synced or backed up.
+
+**How it joins my own exercises (small data addition, no migration)**
+- My exercise library (`gymExercises`) gets three optional fields: `builtinId`, `muscle`, `equipment`.
+  Old exercises simply have none.
+- The first time I use a built-in exercise, a copy is saved in my exercise library with its `builtinId`,
+  so "last time", records, Sheets and Excel keep working exactly as now. If I already have an exercise with the
+  same name (any capitals), that one is linked instead, so nothing is duplicated.
+- Yoga, sport and cardio types are logged with minutes (and km where it makes sense); strength with sets/reps/kg.
+- Using a ready-made routine saves a normal copy in my routines (`gymRoutines`) that I can change freely.
+
+| Code | Unit |
+|---|---|
+| GYM-8 | `gym/library.js` with ~150 exercises (172 built); the 📖 Exercise library card shows built-in and my own together: search, filter by muscle and equipment (and type), "Built-in" / "Mine" tags; optional muscle and equipment on my own exercises |
+| GYM-9 | Pick built-in exercises while adding to a workout (search + filters in the picker); first use saves a linked copy, same-name exercises are linked not duplicated |
+| GYM-10 | 4 ready-made routines (Beginner full-body, Push / Pull / Legs, Home workout, Yoga flow): view, "▶ Start" or "Save to my routines" as my own copy |
+
+---
+
+## FOOD LIBRARY: built-in Indian foods (added 27 Nov 2026)
+About 400–500 foods that ship with the app, so logging is quick without typing nutrition values.
+
+**Accuracy rules (most important)**
+- Nutrition values are never written from memory. Every value comes from a source file and every food
+  stores its source.
+- Raw ingredients: USDA FoodData Central (public domain, CC0; credit "USDA FoodData Central" in About).
+  Each one stores its FDC number, e.g. `USDA FDC 169756`.
+- IFCT 2017 (NIN/ICMR) is **not used**: the book says it may not be stored electronically to make a product
+  without NIN's written permission. It can be added later only if I get that permission in writing.
+- Raw ingredients USDA doesn't have are left out (listed in PROGRESS.md), not guessed.
+- Cooked dishes, snacks, street food and sweets: calculated from one standard home recipe (ingredients in grams,
+  cooked weight, portion) using the USDA ingredients above. The recipe is stored with the dish as its source,
+  e.g. "Recipe: toor dal 30 g, ghee 5 g, onion 20 g … → 150 g cooked". These show an **"approx."** label.
+- Packaged foods: generic kinds only (e.g. "Cornflakes", "Potato chips", "Instant noodles"), no brand names,
+  from a matching USDA entry, labelled "approx.".
+- A nutrient is filled only if every ingredient has it in USDA; otherwise blank (unknown), same rule as recipes.
+- Values are rounded: kcal to 1, grams to 1 decimal, mg/µg to 1 decimal.
+
+**Library file `food/library.js`** (part of the app code, works offline, target under 120 KB, loaded only
+when the Food screen opens, no personal data). Made once on my laptop with a small helper that reads the
+USDA files; the helper and the USDA files stay on the laptop and are not part of the app.
+- Each food: `id` (fixed, e.g. `lib-dal-tadka`, never reused or renamed), `name`, `aka` (other names:
+  Hindi / Hinglish / regional spellings, e.g. bhindi = okra = lady finger), `group` (staple / dal / vegetable /
+  meat & egg / dairy / fruit / snack & street food / sweet / drink / packaged / raw ingredient), `region`
+  (North / South / East / West / all-India, optional), `portions` (list of `{ name, grams }`, e.g. 1 katori 150 g,
+  1 roti 40 g, 1 piece, 1 glass 250 ml, 1 plate, 1 tbsp; grams always available), `approx` (yes for dishes),
+  `source`, and the same nutrients per 100 g as My Foods: kcal, protein, carbs, fat, fibre, sugar, saturated fat,
+  sodium, plus the other micros where reliable.
+- Groups covered: staples, regional dishes (North / South / East / West), snacks and street food, drinks, sweets,
+  common packaged foods.
+
+**Using it (small data additions, no migration)**
+- Search shows built-in foods and My Foods together, matches every name in `aka`, and is spelling-tolerant
+  (ignores capitals, spaces and doubled letters, common Hinglish swaps like aa/a, ee/i, oo/u, w/v, ph/f, and one
+  or two wrong letters). My Foods come first.
+- Logging a built-in food works like logging my own food: pick a portion (katori, roti, piece …) or grams. The log
+  entry gets one new optional field `libId` (instead of `foodId`) and keeps its own copy of the nutrients, name and
+  portion as today, so library updates never change past days.
+- ⭐ favourites and "recent" work for built-in foods too. Favourite built-in foods are kept as a list of ids
+  (`libFavourites`) in food settings.
+- Editing a built-in food saves my own copy in My Foods (new optional field `fromLibId`). From then on search
+  shows my copy instead of the built-in one. The library itself never changes on the phone.
+- Library updates come only with app releases. They never touch My Foods, recipes, logs or settings.
+- The library is not synced to Google Sheets and not included in backups (it is app code). Logged entries sync
+  and back up as usual, showing the food name.
+- Not included (ask later if wanted): using built-in foods as ingredients inside my own recipes (FOOD-5).
+
+**Spot-check list before release:** the 50 most common foods with portion, kcal, protein, carbs, fat, fibre,
+sugar, sodium and source, as a file on my laptop for me to check against a packet or app I trust.
+
+| Code | Unit |
+|---|---|
+| FOOD-7 | Raw ingredients (~120–150) from USDA FoodData Central into `food/library.js`, each with names, other names, portions and its FDC number; list of ingredients USDA doesn't have |
+| FOOD-8 | Cooked dishes, snacks, street food, sweets, drinks and packaged kinds (~300) calculated from standard home recipes, each with its recipe as source and "approx." |
+| FOOD-9 | Spot-check list of the 50 most common foods with values and sources (I check it before the screens are built) |
+| FOOD-10 | Spelling-tolerant search of built-in foods and My Foods together, other names, "approx." label and source shown on each built-in food |
+| FOOD-11 | Log a built-in food with its portions (katori, roti, piece, glass, plate, tbsp, grams); favourites and recent for built-in foods |
+| FOOD-12 | Edit a built-in food → my own copy in My Foods (copy replaces it in search); USDA credit in About; check that a library update leaves My Foods, recipes and logs untouched |
+
+---
+
 ## Suggested build order
 CORE-1 → CORE-2 → CORE-3 → CORE-4 → CORE-5 → WTR-1 → SHEETS-SYNC → WTR-2 → CORE-6 → WTR-3 → WGT-1…3 →
 SLP-1…2 → MON-1…6 → TSK-1…2 → CORE-9 → TSK-3…4 → RDG-1…4 → FOOD-1…6 → MED-1…6 →
-CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7
+CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → FOOD-7…12
 
 ---
 

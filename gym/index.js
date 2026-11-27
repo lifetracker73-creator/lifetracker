@@ -15,6 +15,7 @@ import { formatNumber } from '../core/format.js';
 import { barChart } from '../core/charts.js';
 import { navigate } from '../core/router.js';
 import { celebrate } from '../core/buddy.js';
+import { EXERCISES, MUSCLES, EQUIPMENT, TYPES } from './library.js';
 
 const DEFAULT_TYPES = ['Strength', 'Cardio', 'Yoga', 'Sports', 'Other'];
 const DEFAULT_GOAL = 3;
@@ -351,6 +352,193 @@ function nameList({ items, singular, emoji, example, usedText, canAdd, onSave, o
   return wrapper;
 }
 
+// ---------- exercise library: built-in and mine together (GYM-8) ----------
+
+const BUILTIN_BY_ID = new Map(EXERCISES.map((x) => [x.id, x]));
+const BUILTIN_BY_NAME = new Map(EXERCISES.map((x) => [x.name.toLowerCase(), x]));
+const labelOf = (pairs, v) => pairs.find(([k]) => k === v)?.[1] ?? '';
+const LIBRARY_PAGE = 25;
+
+function exerciseLibrary({ mine, useCount, onRemoveCheck, onSave }) {
+  const filters = { search: '', show: 'all', muscle: '', equipment: '', type: '' };
+  let editingId = null;
+  let limit = LIBRARY_PAGE;
+  const box = el('div', { className: 'stack' });
+  const countNote = el('p', { className: 'progress-note' });
+  const refresh = () => { limit = LIBRARY_PAGE; draw(); };
+
+  const search = input({ label: 'Search exercises', type: 'search', placeholder: 'e.g. squat, chest, yoga' });
+  search.input.addEventListener('input', () => { filters.search = search.input.value; refresh(); });
+  const show = choicePills([['all', 'All'], ['mine', 'Mine'], ['builtin', 'Built-in']], 'all',
+    (v) => { filters.show = v; refresh(); }, 'Show which exercises');
+  function filterSelect(label, key, pairs, allLabel) {
+    const f = input({
+      label, type: 'select', value: '',
+      options: [{ value: '', label: allLabel }, ...pairs.map(([value, text]) => ({ value, label: text }))],
+    });
+    f.input.addEventListener('change', () => { filters[key] = f.input.value; refresh(); });
+    return f;
+  }
+  const selects = [
+    filterSelect('Muscle', 'muscle', MUSCLES, 'All muscles'),
+    filterSelect('Equipment', 'equipment', EQUIPMENT, 'All equipment'),
+    filterSelect('Type', 'type', TYPES, 'All types'),
+  ];
+  function clearFilters() {
+    Object.assign(filters, { search: '', show: 'all', muscle: '', equipment: '', type: '' });
+    search.input.value = '';
+    show.set('all');
+    for (const s of selects) s.input.value = '';
+    refresh();
+  }
+
+  // One row per exercise. A built-in one is hidden when I already have it (linked or same name).
+  function entries() {
+    const own = mine();
+    const linked = new Set(own.map((x) => x.builtinId).filter(Boolean));
+    const names = new Set(own.map((x) => x.name.toLowerCase()));
+    const rows = own.map((x) => {
+      const b = BUILTIN_BY_ID.get(x.builtinId) || BUILTIN_BY_NAME.get(x.name.toLowerCase());
+      return {
+        mine: true, item: x, name: x.name,
+        muscle: x.muscle || b?.muscle || '', equipment: x.equipment || b?.equipment || '',
+        type: b?.type || (x.kind === 'cardio' ? 'cardio' : 'strength'),
+      };
+    });
+    for (const b of EXERCISES) {
+      if (linked.has(b.id) || names.has(b.name.toLowerCase())) continue;
+      rows.push({ mine: false, item: b, name: b.name, muscle: b.muscle, equipment: b.equipment, type: b.type });
+    }
+    return rows.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const details = (r) => [labelOf(MUSCLES, r.muscle), labelOf(EQUIPMENT, r.equipment), labelOf(TYPES, r.type)]
+    .filter(Boolean).join(' · ');
+  function matches(r) {
+    if (filters.show === 'mine' && !r.mine) return false;
+    if (filters.show === 'builtin' && r.mine) return false;
+    if (filters.muscle && r.muscle !== filters.muscle) return false;
+    if (filters.equipment && r.equipment !== filters.equipment) return false;
+    if (filters.type && r.type !== filters.type) return false;
+    const words = tidy(filters.search).toLowerCase();
+    if (!words) return true;
+    const text = `${r.name} ${details(r)}`.toLowerCase();
+    return words.split(' ').every((w) => text.includes(w));
+  }
+
+  function readName(field, ownId) {
+    const text = tidy(field.input.value);
+    let error = '';
+    if (!text) error = 'Type a name, e.g. Squat';
+    else if (text.length > MAX_NAME) error = `Keep the name to ${MAX_NAME} letters or fewer.`;
+    else if (mine().some((x) => x.id !== ownId && x.name.toLowerCase() === text.toLowerCase())) {
+      error = 'You already have an exercise with this name.';
+    }
+    field.setError(error);
+    return error ? null : text;
+  }
+
+  // Edit one of my exercises: name, plus optional muscle and equipment.
+  function editRow(r) {
+    const item = r.item;
+    const field = input({ label: 'Name', type: 'text', value: item.name });
+    field.input.addEventListener('input', () => field.setError(''));
+    const notSet = { value: '', label: 'Not set' };
+    const muscle = input({
+      label: 'Muscle (optional)', type: 'select', value: item.muscle || '',
+      options: [notSet, ...MUSCLES.map(([value, label]) => ({ value, label }))],
+    });
+    const equipment = input({
+      label: 'Equipment (optional)', type: 'select', value: item.equipment || '',
+      options: [notSet, ...EQUIPMENT.map(([value, label]) => ({ value, label }))],
+    });
+    const form = el('form', { className: 'stack', novalidate: true }, [
+      field,
+      el('div', { className: 'field-grid' }, [muscle, equipment]),
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingId = null; draw(); } }),
+        button({ label: 'Save', variant: 'primary', type: 'submit' }),
+      ]),
+    ]);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = readName(field, item.id);
+      if (!name) return;
+      editingId = null;
+      await onSave({
+        op: 'rename', item, name, muscle: muscle.input.value || null, equipment: equipment.input.value || null,
+      });
+    });
+    queueMicrotask(() => field.input.focus());
+    return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [form])]);
+  }
+
+  async function removeItem(item) {
+    const problem = onRemoveCheck(item);
+    if (problem) { toast({ message: problem }); return; }
+    if (editingId === item.id) editingId = null;
+    await onSave({ op: 'remove', item });
+  }
+
+  function row(r) {
+    if (!r.mine) return listItem({ title: r.name, subtitle: details(r), meta: 'Built-in' });
+    if (r.item.id === editingId) return editRow(r);
+    const open = () => { editingId = r.item.id; draw(); };
+    const n = useCount(r.item.id);
+    return listItem({
+      title: r.name,
+      subtitle: [details(r), n ? `done ${plural(n, 'time')}` : 'not done yet'].filter(Boolean).join(' · '),
+      meta: 'Mine',
+      onClick: open,
+      actions: [
+        button({ icon: 'edit', variant: 'ghost', ariaLabel: `Edit ${r.name}`, onClick: open }),
+        button({ icon: 'trash', variant: 'ghost', ariaLabel: `Remove ${r.name}`, onClick: () => removeItem(r.item) }),
+      ],
+    });
+  }
+
+  function draw() {
+    const all = entries();
+    const shown = all.filter(matches);
+    const filtering = filters.show !== 'all' || filters.muscle || filters.equipment || filters.type || tidy(filters.search);
+    const mineCount = all.filter((r) => r.mine).length;
+    countNote.textContent = filtering
+      ? `Showing ${shown.length} of ${plural(all.length, 'exercise')}`
+      : `${plural(all.length, 'exercise')} · ${mineCount} of yours`;
+    if (!shown.length) {
+      box.replaceChildren(filters.show === 'mine' && !mineCount
+        ? emptyState({ emoji: '📖', title: 'No exercises of your own yet', text: 'Exercises you log are saved here, so their names are suggested next time.' })
+        : emptyState({
+          emoji: '🔍', title: 'No exercises match', text: 'Try other filters or search words.',
+          action: button({ label: 'Clear filters', variant: 'secondary', onClick: clearFilters }),
+        }));
+      return;
+    }
+    // Keep the open edit box visible even past the first page.
+    const page = shown.slice(0, limit);
+    const editing = shown.find((r) => r.mine && r.item.id === editingId);
+    if (editing && !page.includes(editing)) page.push(editing);
+    const more = shown.length - page.length;
+    box.replaceChildren(list(page.map(row)));
+    if (more > 0) {
+      box.append(button({
+        label: `Show ${Math.min(more, LIBRARY_PAGE)} more`, variant: 'secondary', block: true,
+        onClick: () => { limit += LIBRARY_PAGE; draw(); },
+      }));
+    }
+  }
+
+  draw();
+  const wrapper = el('div', { className: 'stack' }, [
+    search,
+    show,
+    el('div', { className: 'field-grid' }, selects),
+    countNote,
+    box,
+  ]);
+  wrapper.draw = draw;
+  return wrapper;
+}
+
 // ---------- main screen: Log / Routines / Insights ----------
 
 export async function render(root, { path = [] } = {}) {
@@ -485,21 +673,19 @@ async function mainScreen(root) {
     },
   });
 
-  // ---- Exercise library (GYM-2) ----
+  // ---- Exercise library (GYM-2; built-in list added in GYM-8) ----
   const exerciseUse = (id) => d.sets.filter((s) => s.exerciseId === id).length;
-  const library = nameList({
-    items: () => [...d.exercises].sort((a, b) => a.name.localeCompare(b.name)),
-    singular: 'exercise', emoji: '📖', example: 'Squat', canAdd: false,
-    usedText: 'Exercises you log are saved here, so their names are suggested next time.',
-    describe: (x) => `${x.kind === 'cardio' ? '🏃 Cardio' : '🏋️ Strength'} · ${exerciseUse(x.id) ? `done ${plural(exerciseUse(x.id), 'time')}` : 'not done yet'}`,
+  const library = exerciseLibrary({
+    mine: () => d.exercises,
+    useCount: exerciseUse,
     onRemoveCheck: (x) => {
       if (exerciseUse(x.id)) return `${x.name} is in your workouts, so it can't be removed. You can rename it instead.`;
       if (d.routines.some((r) => (r.items || []).some((i) => i.exerciseId === x.id))) return `${x.name} is in a routine, so it can't be removed. You can rename it instead.`;
       return '';
     },
-    onSave: async ({ op, item, name }) => {
+    onSave: async ({ op, item, name, muscle, equipment }) => {
       if (op === 'rename') {
-        await update('gymExercises', item.id, { name });
+        await update('gymExercises', item.id, { name, muscle, equipment });
         await reload();
       }
       if (op === 'remove') {
@@ -537,7 +723,7 @@ async function mainScreen(root) {
     card({
       title: '📖 Exercise library',
       children: [el('div', { className: 'stack' }, [
-        el('p', { className: 'progress-note', text: 'Each exercise has one name, so "last time" and records 🏆 find it. Renaming one updates everywhere.' }),
+        el('p', { className: 'progress-note', text: `${EXERCISES.length} built-in exercises plus your own. Each exercise has one name, so "last time" and records 🏆 find it. Renaming one of yours updates everywhere.` }),
         library,
       ])],
     }),

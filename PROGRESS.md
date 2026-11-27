@@ -1759,3 +1759,31 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Height in Settings is typed in cm only (the Weight screen's old ft + in option is gone). A height saved earlier
   in ft + in still shows that way in the BMI note.
+
+## Plan change (27 Nov 2026): 🏋️ built-in exercise library and 🍱 built-in Indian food library added to SPEC.md
+- New units GYM-8…10 (exercises first) and FOOD-7…12 planned (not built yet).
+- IFCT 2017 is not used: the book says it may not be stored electronically to make a product without NIN's
+  written permission. Raw ingredients come from USDA FoodData Central (public domain) only.
+
+## GYM-8: Built-in exercise library (27 Nov 2026)
+**Built**
+- New file `gym/library.js`: 172 built-in exercises (names and categories only), each with a fixed id, muscle
+  (chest / back / shoulders / arms / legs / glutes / core / full body), equipment (gym machine / barbell / dumbbell /
+  bodyweight / none) and type (strength / cardio / yoga / sport). Includes Surya Namaskar plus 22 yoga poses and
+  breathing, skipping, brisk walking, swimming, dance, cricket, badminton, football, kabaddi, kho-kho and more.
+- 🏋️ Gym → 📖 Exercise library card: built-in and my own exercises in one A–Z list, tagged "Built-in" or "Mine".
+  Search box, All / Mine / Built-in pills, Muscle, Equipment and Type filters, "Showing N of …", "Clear filters"
+  when nothing matches, 25 at a time with "Show more".
+- If one of my exercises has the same name as a built-in one, only mine is shown (it borrows the built-in muscle,
+  equipment and type until I set my own).
+- Editing one of my exercises now also has optional Muscle and Equipment boxes. Rename / remove (Undo) work as before.
+- Saved data: my exercises can get two new optional fields, `muscle` and `equipment` (only when I set them).
+  Old exercises are unchanged; no migration. They show as "Muscle" and "Equipment" columns in the Sheet.
+- `sw.js`: `gym/library.js` added to the offline list, cache version 28.
+- Checked at 375px in light and dark mode on a test copy with 2 pretend exercises (removed afterwards, waiting
+  Sync list back to 0): same-name merge, filters, search, Mine view, edit muscle/equipment, no sideways scroll, no errors.
+
+**Known issues**
+- Built-in exercises can't be picked in a workout yet (that is GYM-9); tapping one does nothing for now.
+- The Sheet shows muscle and equipment in small letters (e.g. "chest"), like the existing "Kind" column.
+- The phone gets this at the next "release".
