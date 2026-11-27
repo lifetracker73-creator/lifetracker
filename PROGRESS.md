@@ -1858,3 +1858,30 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - With 4 tabs, the tab emoji sit above the words on a 360px phone (still one row, all readable).
 - The tick-off checklist comes in GYM-12; for now "▶ Start" opens the workout page as before.
 - The phone gets this at the next "release".
+
+## GYM-12: Today's plan checklist (27 Nov 2026)
+**Built**
+- ☀️ Today now shows today's planned routine as a checklist: "🗓️ Push day · Strength · 2 of 6 done", a progress bar,
+  and one row per exercise with a ◯ tick button, its numbers as two buttons ("3 × 12" and "40 kg", or "30 min" and
+  "+ km" for cardio / yoga / sport) and a note: "Last time, 23 Nov", "From the routine", "Changed · tick to save"
+  or "Saved for today ✓".
+- Numbers come from the last time I did that exercise (any workout), else from the routine (3 × 10 / 30 min if blank).
+  Never-done weight exercises show "+ kg"; only bodyweight ones say "bodyweight".
+- Tick ◯ saves that exercise for today; tick again removes it (its numbers are kept, so re-ticking brings them back).
+  The first tick makes today's workout by itself (one per day per workout type); unticking everything removes it again.
+- "Tick all" / "Tick the rest" saves every unticked row in one tap; when all are done: "All done for today. Great work! 🎉".
+- Tap "3 × 12" for – / + buttons (sets and reps, or minutes in 5s); tap the kg (or km) to type a new value.
+  On a ticked row the saved entry updates at once; on an unticked row the change waits until it's ticked.
+- No plan today (rest day, or no week planned): "↻ Same as last time" with "Strength · 23 Nov · 2 exercises" under it.
+  One tap saves that whole workout again for today; Undo takes it all back (and the empty workout).
+- "Also done today" card: anything logged today that isn't a plan row, with ✏️ (opens that workout) and 🗑️ (Undo).
+- No change to how data is saved: ticks are normal workouts and exercise entries. Files: `gym/index.js`. No new files.
+- Checked at 360px in light and dark mode on a test copy (removed afterwards, waiting Sync list back to 0): same as
+  last time + Undo, plan rows from last time / routine, tick, untick, change reps before ticking, type kg on a ticked
+  row, untick keeps the change, tick all, untick all removes the workout, no sideways scrolling, no errors.
+- Fixed while testing: unticking lost a typed weight; never-done barbell exercises said "bodyweight".
+
+**Known issues**
+- Each exercise is one entry per day: ticking the same exercise twice in one day isn't possible from Today
+  (use the Log tab for extra entries).
+- The phone gets this at the next "release".

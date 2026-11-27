@@ -723,26 +723,291 @@ async function mainScreen(root) {
     return card({ title: '🗓️ My week', module: 'gym', children: [form] });
   }
 
+  // ---- Today's plan checklist (GYM-12) ----
+  const drafts = new Map(); // exerciseId -> numbers changed before ticking (not saved until ticked)
+  const madeHere = new Set(); // today's workouts this screen created, removed again if they end up empty
+  let openEditor = null; // `${exerciseId}:count` (sets / reps / minutes) or `${exerciseId}:value` (kg / km)
+  let todayBusy = false;
+  const STRENGTH_KEYS = ['sets', 'reps', 'weightKg'];
+  const CARDIO_KEYS = ['durationMin', 'distanceKm'];
+  const keysOf = (kind) => (kind === 'cardio' ? CARDIO_KEYS : STRENGTH_KEYS);
+  const pickKeys = (obj, kind) => Object.fromEntries(keysOf(kind).map((k) => [k, obj?.[k] ?? null]));
+
+  const todaySessions = () => d.sessions.filter((s) => s.date === today());
+  const todaySets = () => todaySessions().flatMap((s) => d.setsOf(s.id));
+  const savedToday = (exerciseId) => todaySets().find((s) => s.exerciseId === exerciseId) || null;
+  const beforeToday = { id: null, date: today(), createdAt: '' };
+
+  // The numbers a plan row shows: today's saved entry, else my change, else last time, else the routine.
+  function rowNumbers(item) {
+    const kind = d.kindOf(item.exerciseId);
+    const saved = savedToday(item.exerciseId);
+    if (saved) return { kind, values: pickKeys(saved, kind), source: 'saved' };
+    if (drafts.has(item.exerciseId)) return { kind, values: drafts.get(item.exerciseId), source: 'Changed · tick to save' };
+    const last = lastTime(d, item.exerciseId, beforeToday);
+    const from = last ? last.sets[last.sets.length - 1] : item;
+    const values = pickKeys(from, kind);
+    // Never save an empty strength or cardio entry: fill gaps with gentle defaults.
+    if (kind === 'cardio') values.durationMin ??= 30;
+    else { values.sets ??= 3; values.reps ??= 10; }
+    return { kind, values, source: last ? `Last time, ${shortDate(last.session.date)}` : 'From the routine' };
+  }
+
+  // Today's workout of this type (one per day per type), made if needed.
+  async function todaySessionFor(typeId) {
+    const found = todaySessions().find((s) => s.typeId === typeId);
+    if (found) return found;
+    const made = await add('gymSessions', { date: today(), typeId, durationMin: null, note: '' });
+    madeHere.add(made.id);
+    return made;
+  }
+  async function addToday(session, exerciseId, values) {
+    const order = Math.max(0, ...d.setsOf(session.id).map((s) => s.order ?? 0)) + 1;
+    const saved = await add('gymSets', { sessionId: session.id, exerciseId, order, ...values });
+    d.sets.push(saved); // keeps the order right when several are added before the next reload
+    return saved;
+  }
+  // A workout this screen made is removed again once nothing is left in it.
+  async function tidyEmpty() {
+    for (const id of madeHere) {
+      const s = d.sessionById.get(id);
+      if (s && !d.setsOf(id).length && !s.durationMin && !s.note) { await remove('gymSessions', id); madeHere.delete(id); }
+    }
+  }
+
+  async function busy(job) {
+    if (todayBusy) return;
+    todayBusy = true;
+    try { await job(); } finally { todayBusy = false; }
+  }
+
+  function tick(routine, item) {
+    return busy(async () => {
+      const saved = savedToday(item.exerciseId);
+      if (saved) {
+        // Keep its numbers, so ticking again brings back what I had changed.
+        drafts.set(item.exerciseId, pickKeys(saved, d.kindOf(item.exerciseId)));
+        await remove('gymSets', saved.id);
+        madeHere.add(saved.sessionId); // unticking the last one also removes today's then-empty workout
+        d = await loadAll();
+        await tidyEmpty();
+      } else {
+        const { values } = rowNumbers(item);
+        await addToday(await todaySessionFor(routine.typeId), item.exerciseId, values);
+        drafts.delete(item.exerciseId);
+      }
+      openEditor = null;
+      await reload();
+    });
+  }
+
+  function tickAll(routine, items) {
+    return busy(async () => {
+      const left = items.filter((item) => !savedToday(item.exerciseId));
+      if (!left.length) return;
+      const session = await todaySessionFor(routine.typeId);
+      for (const item of left) {
+        await addToday(session, item.exerciseId, rowNumbers(item).values);
+        drafts.delete(item.exerciseId);
+      }
+      openEditor = null;
+      await reload();
+      toast({ message: `Saved ${plural(left.length, 'exercise')} for today 💪` });
+    });
+  }
+
+  // Changing numbers: a ticked row updates its saved entry; an unticked row keeps the change until ticked.
+  function changeNumbers(item, changes) {
+    return busy(async () => {
+      const saved = savedToday(item.exerciseId);
+      if (saved) {
+        await update('gymSets', saved.id, changes);
+        await reload();
+      } else {
+        drafts.set(item.exerciseId, { ...rowNumbers(item).values, ...changes });
+        drawToday();
+      }
+    });
+  }
+
+  function stepper(label, value, onChange, { step = 1, min = 1, max = 500 } = {}) {
+    return el('div', { className: 'field' }, [
+      el('span', { className: 'field__label', text: label }),
+      el('div', { className: 'btn-row', role: 'group', 'aria-label': label }, [
+        button({ label: '–', variant: 'secondary', ariaLabel: `Less ${label}`, onClick: () => onChange(Math.max(min, value - step)) }),
+        el('strong', { text: formatNumber(value), 'aria-live': 'polite', style: 'text-align: center; align-self: center' }),
+        button({ label: '+', variant: 'secondary', ariaLabel: `More ${label}`, onClick: () => onChange(Math.min(max, value + step)) }),
+      ]),
+    ]);
+  }
+
+  function valueBox(item, kind, values) {
+    const isKm = kind === 'cardio';
+    const key = isKm ? 'distanceKm' : 'weightKg';
+    const field = numberBox(isKm ? 'Distance (km)' : 'Weight (kg)', values[key], {
+      decimal: true, hint: isKm ? 'Empty = no distance' : 'Empty = bodyweight',
+    });
+    const form = el('form', { className: 'stack', novalidate: true }, [
+      field,
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { openEditor = null; drawToday(); } }),
+        button({ label: 'Save', variant: 'primary', type: 'submit' }),
+      ]),
+    ]);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = readNumber(field, isKm
+        ? { min: 0.01, max: 500, decimals: 2, optional: true, example: '4.2' }
+        : { min: 0.1, max: 500, decimals: 1, optional: true, example: 40 });
+      field.setError(r.error || '');
+      if (r.error) return;
+      openEditor = null;
+      changeNumbers(item, { [key]: r.value });
+    });
+    queueMicrotask(() => field.input.focus());
+    return form;
+  }
+
+  function planRow(routine, item) {
+    const { kind, values, source } = rowNumbers(item);
+    const done = Boolean(savedToday(item.exerciseId));
+    const name = d.exerciseName(item.exerciseId);
+    const countText = kind === 'cardio' ? `${formatNumber(values.durationMin)} min` : `${values.sets} × ${values.reps}`;
+    const ex = d.exerciseById.get(item.exerciseId);
+    const equipment = ex?.equipment || BUILTIN_BY_ID.get(ex?.builtinId)?.equipment || '';
+    const noWeights = ['bodyweight', 'none'].includes(equipment);
+    const valueText = kind === 'cardio'
+      ? (values.distanceKm ? kmText(values.distanceKm) : '+ km')
+      : (values.weightKg ? kgText(values.weightKg) : noWeights ? 'bodyweight' : '+ kg');
+    const toggle = (which) => () => { openEditor = openEditor === `${item.exerciseId}:${which}` ? null : `${item.exerciseId}:${which}`; drawToday(); };
+
+    let editor = null;
+    if (openEditor === `${item.exerciseId}:count`) {
+      const set = (k) => (v) => changeNumbers(item, { [k]: v });
+      editor = el('div', { className: 'stack' }, kind === 'cardio'
+        ? [stepper('Minutes', values.durationMin, set('durationMin'), { step: 5, max: 600 })]
+        : [stepper('Sets', values.sets, set('sets'), { max: 50 }), stepper('Reps', values.reps, set('reps'))]);
+      editor.append(button({ label: 'Done', variant: 'secondary', block: true, onClick: toggle('count') }));
+    } else if (openEditor === `${item.exerciseId}:value`) {
+      editor = valueBox(item, kind, values);
+    }
+
+    return el('li', { className: 'list-item' }, [
+      button({
+        icon: done ? 'check' : 'circle', variant: done ? 'primary' : 'ghost',
+        ariaLabel: done ? `Untick ${name}` : `Tick ${name} as done`,
+        onClick: () => tick(routine, item),
+      }),
+      el('div', { className: 'list-item__main stack' }, [
+        el('div', { className: 'list-item__title', text: name }),
+        el('div', { className: 'pill-wrap' }, [
+          button({ label: countText, variant: 'secondary', ariaLabel: `Change ${kind === 'cardio' ? 'minutes' : 'sets and reps'} for ${name}`, onClick: toggle('count') }),
+          button({ label: valueText, variant: 'secondary', ariaLabel: `Change ${kind === 'cardio' ? 'distance' : 'weight'} for ${name}`, onClick: toggle('value') }),
+        ]),
+        el('div', { className: 'list-item__subtitle', text: done ? 'Saved for today ✓' : source }),
+        editor,
+      ]),
+    ]);
+  }
+
+  function planBody(routine) {
+    const items = (routine.items || []).filter((i) => d.exerciseById.has(i.exerciseId));
+    const doneCount = items.filter((i) => savedToday(i.exerciseId)).length;
+    if (!items.length) {
+      return emptyState({ emoji: '📝', title: `${routine.name} has no exercises`, text: 'Add some to a workout and save it as a routine, or pick another routine in My week.' });
+    }
+    return el('div', { className: 'stack' }, [
+      el('p', { className: 'muted', text: `🗓️ ${routine.name} · ${d.typeName(routine.typeId)} · ${doneCount} of ${items.length} done` }),
+      progressBar({ value: doneCount, max: items.length, label: `${doneCount} of ${items.length} done` }),
+      list(items.map((item) => planRow(routine, item))),
+      doneCount < items.length
+        ? button({ label: doneCount ? 'Tick the rest' : 'Tick all', icon: 'check', variant: 'primary', block: true, onClick: () => tickAll(routine, items) })
+        : el('p', { className: 'progress-note', text: 'All done for today. Great work! 🎉' }),
+    ]);
+  }
+
+  // ---- "↻ Same as last time" when nothing is planned today ----
+  function lastWorkout() {
+    return d.sessions.filter((s) => s.date < today() && d.setsOf(s.id).length).sort(newestFirst)[0] || null;
+  }
+  function repeatLast(last) {
+    return busy(async () => {
+      const session = await todaySessionFor(last.typeId);
+      const added = [];
+      for (const s of d.setsOf(last.id)) {
+        added.push(await addToday(session, s.exerciseId, pickKeys(s, d.kindOf(s.exerciseId))));
+      }
+      await reload();
+      toast({
+        message: `Saved ${d.typeName(last.typeId)} again for today 💪`, actionLabel: 'Undo',
+        onAction: async () => {
+          for (const s of added) await remove('gymSets', s.id);
+          d = await loadAll();
+          await tidyEmpty();
+          await reload();
+        },
+      });
+    });
+  }
+
+  // ---- "Also done today": everything logged today that isn't a plan row ----
+  function alsoDone(planIds) {
+    const extra = todaySets().filter((s) => !planIds.has(s.exerciseId));
+    if (!extra.length) return null;
+    return card({
+      title: 'Also done today',
+      children: [list(extra.map((s) => {
+        const session = d.sessionById.get(s.sessionId);
+        const name = d.exerciseName(s.exerciseId);
+        return listItem({
+          title: name,
+          subtitle: `${setText(s, d.kindOf(s.exerciseId))} · ${d.typeName(session?.typeId)}`,
+          onClick: () => navigate(`gym/session/${s.sessionId}`),
+          actions: [
+            button({ icon: 'edit', variant: 'ghost', ariaLabel: `Edit ${name}`, onClick: () => navigate(`gym/session/${s.sessionId}`) }),
+            button({
+              icon: 'trash', variant: 'ghost', ariaLabel: `Delete ${name}`,
+              onClick: () => busy(async () => {
+                const removed = await remove('gymSets', s.id);
+                await reload();
+                if (removed) {
+                  toast({
+                    message: `Deleted ${name}`, actionLabel: 'Undo',
+                    onAction: async () => { await restore('gymSets', removed); await reload(); },
+                  });
+                }
+              }),
+            }),
+          ],
+        });
+      }))],
+    });
+  }
+
   function drawToday() {
     const todayKey = dayKeyOf(today());
     const routine = plannedRoutine(todayKey);
     const hasPlan = WEEK_DAYS.some(([key]) => plannedRoutine(key));
     let body;
     if (routine) {
-      const names = (routine.items || []).map((i) => d.exerciseName(i.exerciseId));
-      body = el('div', { className: 'stack' }, [
-        el('p', { className: 'muted', text: `🗓️ Planned: ${routine.name}` }),
-        el('p', { className: 'progress-note', text: `${d.typeName(routine.typeId)} · ${plural(names.length, 'exercise')}${names.length ? `: ${names.join(', ')}` : ''}` }),
-        button({ label: `▶ Start ${routine.name}`, variant: 'primary', block: true, onClick: () => startRoutine(d, routine) }),
-      ]);
+      body = planBody(routine);
     } else {
-      body = emptyState(hasPlan
-        ? { emoji: '😌', title: 'Rest day', text: 'Nothing planned today. Enjoy the rest, or add a workout from the Log tab.' }
-        : { emoji: '🗓️', title: 'Plan your week', text: 'Set a routine for each day in 🗓️ My week, and today\'s one shows here.' });
+      const last = lastWorkout();
+      body = el('div', { className: 'stack' }, [
+        emptyState(hasPlan
+          ? { emoji: '😌', title: 'Rest day', text: 'Nothing planned today. Enjoy the rest, or repeat a workout below.' }
+          : { emoji: '🗓️', title: 'Plan your week', text: 'Set a routine for each day in 🗓️ My week, and today\'s one shows here.' }),
+        last ? el('div', { className: 'stack' }, [
+          button({ label: '↻ Same as last time', variant: 'primary', block: true, onClick: () => repeatLast(last) }),
+          el('p', { className: 'progress-note', text: `${d.typeName(last.typeId)} · ${shortDate(last.date)} · ${plural(d.setsOf(last.id).length, 'exercise')}` }),
+        ]) : null,
+      ]);
     }
+    const planIds = new Set(routine ? (routine.items || []).map((i) => i.exerciseId) : []);
     const weekLine = WEEK_DAYS.map(([key, dayName]) => `${dayName.slice(0, 3)} ${plannedRoutine(key)?.name ?? 'Rest'}`).join(' · ');
     todayView.replaceChildren(
       card({ title: `☀️ ${formatDate(today(), { weekday: true })}`, module: 'gym', children: [body] }),
+      alsoDone(planIds) || '',
       editingWeek ? weekEditor() : card({
         title: '🗓️ My week',
         children: [el('div', { className: 'stack' }, [
