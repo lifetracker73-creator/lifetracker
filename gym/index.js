@@ -15,7 +15,7 @@ import { formatNumber } from '../core/format.js';
 import { barChart } from '../core/charts.js';
 import { navigate } from '../core/router.js';
 import { celebrate } from '../core/buddy.js';
-import { EXERCISES, MUSCLES, EQUIPMENT, TYPES, ROUTINES } from './library.js';
+import { EXERCISES, MUSCLES, EQUIPMENT, TYPES, ROUTINES, READY_RANGES } from './library.js';
 
 const DEFAULT_TYPES = ['Strength', 'Cardio', 'Yoga', 'Sports', 'Other'];
 const DEFAULT_GOAL = 3;
@@ -397,7 +397,10 @@ async function myRoutineFrom(d, ready) {
     const mine = await myCopyOf(own, builtin);
     items.push(b === undefined
       ? { exerciseId: mine.id, sets: null, reps: null, weightKg: null, durationMin: a, distanceKm: null }
-      : { exerciseId: mine.id, sets: a, reps: b, weightKg: null, durationMin: null, distanceKm: null });
+      : {
+        exerciseId: mine.id, sets: a, reps: b, weightKg: null, durationMin: null, distanceKm: null,
+        repsMin: READY_RANGES[b]?.[0] ?? null, repsMax: READY_RANGES[b]?.[1] ?? null,
+      });
   }
   return { name: ready.name, typeId: type?.id, items };
 }
@@ -739,6 +742,67 @@ async function mainScreen(root) {
   const savedToday = (exerciseId) => todaySets().find((s) => s.exerciseId === exerciseId) || null;
   const beforeToday = { id: null, date: today(), createdAt: '' };
 
+  // ---- Weight going up (GYM-14) ----
+  const kept = new Set(); // rows where I tapped "keep" on a "Ready to go up" suggestion
+  const STEP_KG = { barbell: 2.5, dumbbell: 1, machine: 5 };
+  const tenth = (v) => Math.round(v * 10) / 10;
+  function equipmentOf(exerciseId) {
+    const ex = d.exerciseById.get(exerciseId);
+    return ex?.equipment || BUILTIN_BY_ID.get(ex?.builtinId)?.equipment || '';
+  }
+  const stepKg = (exerciseId) => STEP_KG[equipmentOf(exerciseId)] ?? 2.5;
+
+  // Last time every planned set reached the top of the rep range, with a weight: one step heavier,
+  // at the bottom of the range.
+  function goUp(item, last) {
+    if (!last || kept.has(item.exerciseId) || !item.repsMin || !item.repsMax) return null;
+    const s = last.sets[last.sets.length - 1];
+    const sets = item.sets ?? s.sets;
+    if (!s.weightKg || !s.sets || !s.reps || s.sets < sets || s.reps < item.repsMax) return null;
+    return { values: { sets, reps: item.repsMin, weightKg: tenth(s.weightKg + stepKg(item.exerciseId)) }, was: s.weightKg };
+  }
+
+  // "📈 up 5 kg this month": my latest weight vs the lightest in the last 30 days (worked out, never saved).
+  function upThisMonth(exerciseId) {
+    const from = addDays(today(), -30);
+    const when = (s) => { const x = d.sessionById.get(s.sessionId); return `${x.date} ${x.createdAt} ${s.createdAt}`; };
+    const done = d.sets.filter((s) => s.exerciseId === exerciseId && s.weightKg > 0
+      && d.sessionById.has(s.sessionId) && d.sessionById.get(s.sessionId).date >= from);
+    if (done.length < 2) return '';
+    const newest = done.reduce((a, b) => (when(b) > when(a) ? b : a));
+    const up = tenth(newest.weightKg - Math.min(...done.map((s) => s.weightKg)));
+    return up > 0 ? `📈 up ${kgText(up)} this month` : '';
+  }
+
+  // The 🏆 "New record!" cheer (GYM-4) for an entry that has just become a record.
+  function cheerNewRecord(setId, wasRecord = false) {
+    if (wasRecord || !d.records.has(setId)) return;
+    const s = d.sets.find((x) => x.id === setId);
+    if (!s) return;
+    const cardio = d.kindOf(s.exerciseId) === 'cardio';
+    celebrate(`New record! 🏆 ${d.exerciseName(s.exerciseId)}: ${cardio ? kmText(s.distanceKm) : kgText(s.weightKg)}`);
+  }
+
+  // "+step": one step heavier (or +1 rep with no weight), and the row is ticked.
+  function stepUp(routine, item, changes) {
+    return busy(async () => {
+      const saved = savedToday(item.exerciseId);
+      let id;
+      if (saved) {
+        await update('gymSets', saved.id, changes);
+        id = saved.id;
+      } else {
+        const { values } = rowNumbers(item);
+        id = (await addToday(await todaySessionFor(routine.typeId), item.exerciseId, { ...values, ...changes })).id;
+        drafts.delete(item.exerciseId);
+      }
+      const wasRecord = d.records.has(id);
+      openEditor = null;
+      await reload();
+      cheerNewRecord(id, wasRecord);
+    });
+  }
+
   // The numbers a plan row shows: today's saved entry, else my change, else last time, else the routine.
   function rowNumbers(item) {
     const kind = d.kindOf(item.exerciseId);
@@ -746,6 +810,8 @@ async function mainScreen(root) {
     if (saved) return { kind, values: pickKeys(saved, kind), source: 'saved' };
     if (drafts.has(item.exerciseId)) return { kind, values: drafts.get(item.exerciseId), source: 'Changed · tick to save' };
     const last = lastTime(d, item.exerciseId, beforeToday);
+    const up = kind === 'cardio' ? null : goUp(item, last);
+    if (up) return { kind, values: up.values, source: `↑ Ready to go up · was ${kgText(up.was)}`, up: true };
     const from = last ? last.sets[last.sets.length - 1] : item;
     const values = pickKeys(from, kind);
     // Never save an empty strength or cardio entry: fill gaps with gentle defaults.
@@ -794,8 +860,12 @@ async function mainScreen(root) {
         await tidyEmpty();
       } else {
         const { values } = rowNumbers(item);
-        await addToday(await todaySessionFor(routine.typeId), item.exerciseId, values);
+        const added = await addToday(await todaySessionFor(routine.typeId), item.exerciseId, values);
         drafts.delete(item.exerciseId);
+        openEditor = null;
+        await reload();
+        cheerNewRecord(added.id);
+        return;
       }
       openEditor = null;
       await reload();
@@ -807,13 +877,16 @@ async function mainScreen(root) {
       const left = items.filter((item) => !savedToday(item.exerciseId));
       if (!left.length) return;
       const session = await todaySessionFor(routine.typeId);
+      const added = [];
       for (const item of left) {
-        await addToday(session, item.exerciseId, rowNumbers(item).values);
+        added.push(await addToday(session, item.exerciseId, rowNumbers(item).values));
         drafts.delete(item.exerciseId);
       }
       openEditor = null;
       await reload();
       toast({ message: `Saved ${plural(left.length, 'exercise')} for today 💪` });
+      const record = added.find((s) => d.records.has(s.id));
+      if (record) cheerNewRecord(record.id);
     });
   }
 
@@ -822,8 +895,10 @@ async function mainScreen(root) {
     return busy(async () => {
       const saved = savedToday(item.exerciseId);
       if (saved) {
+        const wasRecord = d.records.has(saved.id);
         await update('gymSets', saved.id, changes);
         await reload();
+        cheerNewRecord(saved.id, wasRecord);
       } else {
         drafts.set(item.exerciseId, { ...rowNumbers(item).values, ...changes });
         drawToday();
@@ -870,8 +945,17 @@ async function mainScreen(root) {
   }
 
   function planRow(routine, item) {
-    const { kind, values, source } = rowNumbers(item);
+    const { kind, values, source, up } = rowNumbers(item);
     const done = Boolean(savedToday(item.exerciseId));
+    // GYM-14: "+step" (heavier by equipment, or +1 rep with no weight) and "📈 up X kg this month".
+    let plus = null;
+    if (kind !== 'cardio') {
+      const step = stepKg(item.exerciseId);
+      plus = values.weightKg
+        ? { label: `+${kgText(step)}`, changes: { weightKg: tenth(Math.min(500, values.weightKg + step)) }, what: `${kgText(step)} heavier` }
+        : { label: '+1 rep', changes: { reps: Math.min(500, values.reps + 1) }, what: 'one more rep' };
+    }
+    const monthNote = kind === 'cardio' ? '' : upThisMonth(item.exerciseId);
     const name = d.exerciseName(item.exerciseId);
     const countText = kind === 'cardio' ? `${formatNumber(values.durationMin)} min` : `${values.sets} × ${values.reps}`;
     const ex = d.exerciseById.get(item.exerciseId);
@@ -904,8 +988,14 @@ async function mainScreen(root) {
         el('div', { className: 'pill-wrap' }, [
           button({ label: countText, variant: 'secondary', ariaLabel: `Change ${kind === 'cardio' ? 'minutes' : 'sets and reps'} for ${name}`, onClick: toggle('count') }),
           button({ label: valueText, variant: 'secondary', ariaLabel: `Change ${kind === 'cardio' ? 'distance' : 'weight'} for ${name}`, onClick: toggle('value') }),
+          plus ? button({ label: plus.label, variant: 'secondary', ariaLabel: `${name}: ${plus.what}, and tick it`, onClick: () => stepUp(routine, item, plus.changes) }) : null,
         ]),
         el('div', { className: 'list-item__subtitle', text: done ? 'Saved for today ✓' : source }),
+        up && !done ? button({
+          label: 'keep', variant: 'ghost', ariaLabel: `Keep last time's numbers for ${name}`,
+          onClick: () => { kept.add(item.exerciseId); drawToday(); },
+        }) : null,
+        monthNote ? el('div', { className: 'list-item__subtitle', text: monthNote }) : null,
         editor,
       ]),
     ]);
@@ -1057,6 +1147,7 @@ async function mainScreen(root) {
       const saved = await addToday(await todaySessionFor(typeIdFor(ex.kind, builtinOf(ex))), ex.id, clean);
       after?.();
       await reload();
+      cheerNewRecord(saved.id);
       toast({
         message: `Saved ${ex.name} · ${setText(saved, ex.kind)} 💪`, actionLabel: 'Undo',
         onAction: async () => {
@@ -1392,7 +1483,11 @@ async function mainScreen(root) {
         const kind = d.kindOf(item.exerciseId);
         const boxes = kind === 'cardio'
           ? { durationMin: numberBox('Min', item.durationMin), distanceKm: numberBox('Km', item.distanceKm, { decimal: true }) }
-          : { sets: numberBox('Sets', item.sets), reps: numberBox('Reps', item.reps), weightKg: numberBox('Kg', item.weightKg, { decimal: true }) };
+          : {
+            sets: numberBox('Sets', item.sets), reps: numberBox('Reps', item.reps), weightKg: numberBox('Kg', item.weightKg, { decimal: true }),
+            repsMin: numberBox('Reps from', item.repsMin, { placeholder: 'e.g. 8' }),
+            repsMax: numberBox('Reps to', item.repsMax, { placeholder: 'e.g. 12' }),
+          };
         const move = (by) => {
           readInto();
           [items[i], items[i + by]] = [items[i + by], items[i]];
@@ -1428,12 +1523,27 @@ async function mainScreen(root) {
       itemFields.forEach(({ boxes, kind }, i) => {
         const rules = kind === 'cardio'
           ? { durationMin: { min: 1, max: 600, optional: true, example: 25 }, distanceKm: { min: 0.01, max: 500, decimals: 2, optional: true, example: '4.2' } }
-          : { sets: { min: 1, max: 50, optional: true, example: 3 }, reps: { min: 1, max: 500, optional: true, example: 10 }, weightKg: { min: 0.1, max: 500, decimals: 1, optional: true, example: 40 } };
+          : {
+            sets: { min: 1, max: 50, optional: true, example: 3 }, reps: { min: 1, max: 500, optional: true, example: 10 },
+            weightKg: { min: 0.1, max: 500, decimals: 1, optional: true, example: 40 },
+            repsMin: { min: 1, max: 500, optional: true, example: 8 }, repsMax: { min: 1, max: 500, optional: true, example: 12 },
+          };
+        const read = {};
         for (const [key, field] of Object.entries(boxes)) {
           const r = readNumber(field, rules[key]);
           field.setError(r.error || '');
+          read[key] = r;
           if (r.error) ok = false;
           else items[i][key] = r.value;
+        }
+        // Rep range (GYM-14): both or neither, "from" no bigger than "to".
+        if (kind !== 'cardio' && !read.repsMin.error && !read.repsMax.error) {
+          const lo = read.repsMin.value;
+          const hi = read.repsMax.value;
+          let error = '';
+          if ((lo === null) !== (hi === null)) error = 'Fill in both, e.g. 8 to 12, or leave both empty.';
+          else if (lo !== null && lo > hi) error = `Make this ${lo} or more.`;
+          if (error) { (lo === null ? boxes.repsMin : boxes.repsMax).setError(error); ok = false; }
         }
       });
       return ok;
@@ -1443,6 +1553,7 @@ async function mainScreen(root) {
     const form = el('form', { className: 'stack', novalidate: true }, [
       name, type,
       el('p', { className: 'field__label', text: 'Exercises' }),
+      el('p', { className: 'progress-note', text: 'Reps from / to (optional, e.g. 8 to 12): when you do all sets at the top, ☀️ Today suggests a heavier weight.' }),
       itemsBox,
       el('div', { className: 'btn-row' }, [
         button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingRoutineId = null; drawRoutines(); } }),
@@ -1482,7 +1593,8 @@ async function mainScreen(root) {
   // ---- Ready-made routines (GYM-10) ----
   let openReadyId = null;
   let readyBusy = false;
-  const readyItemText = ([id, a, b]) => `${BUILTIN_BY_ID.get(id)?.name ?? 'Exercise'} · ${b === undefined ? `${a} min` : `${a} × ${b}`}`;
+  const readyItemText = ([id, a, b]) => `${BUILTIN_BY_ID.get(id)?.name ?? 'Exercise'} · ${b === undefined ? `${a} min`
+    : `${a} × ${b}${READY_RANGES[b] ? ` (${READY_RANGES[b].join('–')} reps)` : ''}`}`;
 
   async function startReady(ready) {
     if (readyBusy) return;

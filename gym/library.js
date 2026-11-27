@@ -211,6 +211,8 @@ const ROWS = [
 
 // Ready-made routines (GYM-10). `type` is the workout type name. Items: [exercise id, sets, reps] for strength,
 // [exercise id, minutes] for cardio / yoga / sport. Suggested numbers only; change them to suit you.
+// Strength items also get a rep range from READY_RANGES (GYM-14), picked by their suggested reps.
+export const READY_RANGES = { 5: [5, 8], 8: [8, 12], 10: [8, 12], 12: [12, 15], 15: [15, 20], 20: [20, 25] };
 export const ROUTINES = [
   {
     id: 'br-beginner-full-body', name: 'Beginner full-body', group: 'Beginner', type: 'Strength',

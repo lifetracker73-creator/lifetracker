@@ -76,6 +76,7 @@ const LABELS = {
   howIUsedIt: 'How I used it',
   personId: 'Person', typeId: 'Type', place: 'Doctor / clinic / lab', costPaise: 'Cost (₹)',
   durationMin: 'Duration (min)', distanceKm: 'Distance (km)', exerciseId: 'Exercise', sessionId: 'Session (date + type)',
+  repsMin: 'Reps from', repsMax: 'Reps to', // GYM-14 rep ranges, inside "Routine items"
   lendType: 'Lent / gifted / borrowed', lendPerson: 'Person', lendDate: 'Lent / gifted on', lendBackDate: 'Back on',
 };
 const UNITS = { Paise: '₹', Ml: 'ml', Kg: 'kg', Cm: 'cm', Ug: 'µg', Mg: 'mg', G: 'g' };

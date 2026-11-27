@@ -1910,3 +1910,28 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - One-tap saves minutes only (no km); use Quick add for distance.
 - Quick add doesn't show the 🏆 record cheer yet (comes with GYM-14).
 - The phone gets this at the next "release".
+
+## GYM-14: Weight going up (27 Nov 2026)
+**Built**
+- Rep ranges: the routine editor has optional "Reps from" / "Reps to" boxes on each strength exercise (both or
+  neither; "from" can't be bigger than "to"). Ready-made routines now come with ranges, picked by their suggested
+  reps (5 → 5–8, 8 or 10 → 8–12, 12 → 12–15, 15 → 15–20, 20 → 20–25), shown in their details, e.g. "4 × 8 (8–12 reps)".
+- ☀️ Today plan rows (strength) get a "+step" button: one tap adds one step and ticks the row (or updates it if
+  already ticked). Step by equipment: barbell +2.5 kg, dumbbell +1 kg, gym machine +5 kg, others +2.5 kg.
+  Rows with no kg get "+1 rep".
+- "Ready to go up": if last time I did all the planned sets at the top of the range with a weight, the row shows the
+  next weight at the bottom of the range ("4 × 8 · 42.5 kg", "↑ Ready to go up · was 40 kg"). Ticking saves it;
+  "keep" goes back to last time's numbers.
+- The 🏆 "New record!" cheer now also shows from Today: tick, Tick all, +step, changing a ticked row, and Quick add.
+- "📈 up 5 kg this month" under a row: my latest weight vs the lightest in the last 30 days (worked out on screen).
+- Saved data: routine items can have `repsMin` / `repsMax` (new, optional; no migration). The Sheet shows them as
+  "Reps from" / "Reps to" inside "Routine items". Files: `gym/index.js`, `gym/library.js`, `core/sync.js`.
+- Checked at 360px in light and dark mode on a test copy (wiped afterwards): Push day from My week gets ranges,
+  Ready to go up from 4 × 12 @ 40 kg, keep, tick → 4 × 8 @ 42.5 kg, +1 kg on a dumbbell row ticks it with the
+  record cheer, monthly note, range errors in the editor, no sideways scrolling, no errors.
+
+**Known issues**
+- Routines saved from ready-made ones before GYM-14 have no ranges: add them in the routine editor.
+- "keep" lasts until I leave the Gym screen; the suggestion comes back next time until I tick.
+- Never-done weight exercises (no kg yet) show "+1 rep" until a weight is entered.
+- The phone gets this at the next "release".
