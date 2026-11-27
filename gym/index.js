@@ -359,6 +359,58 @@ const BUILTIN_BY_NAME = new Map(EXERCISES.map((x) => [x.name.toLowerCase(), x]))
 const labelOf = (pairs, v) => pairs.find(([k]) => k === v)?.[1] ?? '';
 const LIBRARY_PAGE = 25;
 
+// Yoga, sport and cardio are logged with minutes; strength with sets / reps / kg (GYM-9).
+const builtinKind = (b) => (b.type === 'strength' ? 'strength' : 'cardio');
+
+// One row per exercise. A built-in one is hidden when I already have it (linked or same name).
+function libraryEntries(own) {
+  const linked = new Set(own.map((x) => x.builtinId).filter(Boolean));
+  const names = new Set(own.map((x) => x.name.toLowerCase()));
+  const rows = own.map((x) => {
+    const b = BUILTIN_BY_ID.get(x.builtinId) || BUILTIN_BY_NAME.get(x.name.toLowerCase());
+    return {
+      mine: true, item: x, name: x.name,
+      muscle: x.muscle || b?.muscle || '', equipment: x.equipment || b?.equipment || '',
+      type: b?.type || (x.kind === 'cardio' ? 'cardio' : 'strength'),
+    };
+  });
+  for (const b of EXERCISES) {
+    if (linked.has(b.id) || names.has(b.name.toLowerCase())) continue;
+    rows.push({ mine: false, item: b, name: b.name, muscle: b.muscle, equipment: b.equipment, type: b.type });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+const entryDetails = (r) => [labelOf(MUSCLES, r.muscle), labelOf(EQUIPMENT, r.equipment), labelOf(TYPES, r.type)]
+  .filter(Boolean).join(' · ');
+function entryMatches(r, filters) {
+  if (filters.show === 'mine' && !r.mine) return false;
+  if (filters.show === 'builtin' && r.mine) return false;
+  if (filters.muscle && r.muscle !== filters.muscle) return false;
+  if (filters.equipment && r.equipment !== filters.equipment) return false;
+  if (filters.type && r.type !== filters.type) return false;
+  const words = tidy(filters.search).toLowerCase();
+  if (!words) return true;
+  const text = `${r.name} ${entryDetails(r)}`.toLowerCase();
+  return words.split(' ').every((w) => text.includes(w));
+}
+
+// Muscle / Equipment / Type dropdowns that update `filters` and call `onChange`.
+function filterSelects(filters, onChange) {
+  const one = (label, key, pairs, allLabel) => {
+    const f = input({
+      label, type: 'select', value: filters[key] || '',
+      options: [{ value: '', label: allLabel }, ...pairs.map(([value, text]) => ({ value, label: text }))],
+    });
+    f.input.addEventListener('change', () => { filters[key] = f.input.value; onChange(); });
+    return f;
+  };
+  return [
+    one('Muscle', 'muscle', MUSCLES, 'All muscles'),
+    one('Equipment', 'equipment', EQUIPMENT, 'All equipment'),
+    one('Type', 'type', TYPES, 'All types'),
+  ];
+}
+
 function exerciseLibrary({ mine, useCount, onRemoveCheck, onSave }) {
   const filters = { search: '', show: 'all', muscle: '', equipment: '', type: '' };
   let editingId = null;
@@ -371,19 +423,7 @@ function exerciseLibrary({ mine, useCount, onRemoveCheck, onSave }) {
   search.input.addEventListener('input', () => { filters.search = search.input.value; refresh(); });
   const show = choicePills([['all', 'All'], ['mine', 'Mine'], ['builtin', 'Built-in']], 'all',
     (v) => { filters.show = v; refresh(); }, 'Show which exercises');
-  function filterSelect(label, key, pairs, allLabel) {
-    const f = input({
-      label, type: 'select', value: '',
-      options: [{ value: '', label: allLabel }, ...pairs.map(([value, text]) => ({ value, label: text }))],
-    });
-    f.input.addEventListener('change', () => { filters[key] = f.input.value; refresh(); });
-    return f;
-  }
-  const selects = [
-    filterSelect('Muscle', 'muscle', MUSCLES, 'All muscles'),
-    filterSelect('Equipment', 'equipment', EQUIPMENT, 'All equipment'),
-    filterSelect('Type', 'type', TYPES, 'All types'),
-  ];
+  const selects = filterSelects(filters, refresh);
   function clearFilters() {
     Object.assign(filters, { search: '', show: 'all', muscle: '', equipment: '', type: '' });
     search.input.value = '';
@@ -392,38 +432,9 @@ function exerciseLibrary({ mine, useCount, onRemoveCheck, onSave }) {
     refresh();
   }
 
-  // One row per exercise. A built-in one is hidden when I already have it (linked or same name).
-  function entries() {
-    const own = mine();
-    const linked = new Set(own.map((x) => x.builtinId).filter(Boolean));
-    const names = new Set(own.map((x) => x.name.toLowerCase()));
-    const rows = own.map((x) => {
-      const b = BUILTIN_BY_ID.get(x.builtinId) || BUILTIN_BY_NAME.get(x.name.toLowerCase());
-      return {
-        mine: true, item: x, name: x.name,
-        muscle: x.muscle || b?.muscle || '', equipment: x.equipment || b?.equipment || '',
-        type: b?.type || (x.kind === 'cardio' ? 'cardio' : 'strength'),
-      };
-    });
-    for (const b of EXERCISES) {
-      if (linked.has(b.id) || names.has(b.name.toLowerCase())) continue;
-      rows.push({ mine: false, item: b, name: b.name, muscle: b.muscle, equipment: b.equipment, type: b.type });
-    }
-    return rows.sort((a, b) => a.name.localeCompare(b.name));
-  }
-  const details = (r) => [labelOf(MUSCLES, r.muscle), labelOf(EQUIPMENT, r.equipment), labelOf(TYPES, r.type)]
-    .filter(Boolean).join(' · ');
-  function matches(r) {
-    if (filters.show === 'mine' && !r.mine) return false;
-    if (filters.show === 'builtin' && r.mine) return false;
-    if (filters.muscle && r.muscle !== filters.muscle) return false;
-    if (filters.equipment && r.equipment !== filters.equipment) return false;
-    if (filters.type && r.type !== filters.type) return false;
-    const words = tidy(filters.search).toLowerCase();
-    if (!words) return true;
-    const text = `${r.name} ${details(r)}`.toLowerCase();
-    return words.split(' ').every((w) => text.includes(w));
-  }
+  const entries = () => libraryEntries(mine());
+  const details = entryDetails;
+  const matches = (r) => entryMatches(r, filters);
 
   function readName(field, ownId) {
     const text = tidy(field.input.value);
@@ -537,6 +548,62 @@ function exerciseLibrary({ mine, useCount, onRemoveCheck, onSave }) {
   ]);
   wrapper.draw = draw;
   return wrapper;
+}
+
+// "📖 Browse exercises" panel in the add-exercise form (GYM-9). It lists built-in and my own exercises
+// that match the words typed in the name box plus the dropdowns; tapping one fills in its name.
+function exercisePicker({ mine, getText, onPick }) {
+  const filters = { search: '', show: 'all', muscle: '', equipment: '', type: '' };
+  let limit = LIBRARY_PAGE;
+  const listBox = el('div', { className: 'stack' });
+  const note = el('p', { className: 'progress-note' });
+  const refresh = () => { limit = LIBRARY_PAGE; draw(); };
+  const panel = el('div', { className: 'stack' }, [
+    el('p', { className: 'progress-note', text: 'Type in the Exercise box above to search, or use the filters.' }),
+    el('div', { className: 'field-grid' }, filterSelects(filters, refresh)),
+    note,
+    listBox,
+  ]);
+  panel.hidden = true;
+  const toggle = button({ label: '📖 Browse exercises ▾', variant: 'secondary', block: true, onClick: () => open(panel.hidden) });
+  const toggleLabel = toggle.querySelector('span') || toggle;
+  toggle.setAttribute('aria-expanded', 'false');
+
+  function open(on) {
+    panel.hidden = !on;
+    toggle.setAttribute('aria-expanded', String(on));
+    toggleLabel.textContent = `📖 Browse exercises ${on ? '▴' : '▾'}`;
+    if (on) refresh();
+  }
+
+  function draw() {
+    if (panel.hidden) return;
+    filters.search = getText();
+    const shown = libraryEntries(mine()).filter((r) => entryMatches(r, filters));
+    note.textContent = plural(shown.length, 'exercise');
+    if (!shown.length) {
+      listBox.replaceChildren(emptyState({
+        emoji: '🔍', title: 'No exercises match',
+        text: 'Try other words or filters, or keep your own name: it will be saved to your library.',
+      }));
+      return;
+    }
+    listBox.replaceChildren(list(shown.slice(0, limit).map((r) => listItem({
+      title: r.name,
+      subtitle: entryDetails(r),
+      meta: r.mine ? 'Mine' : 'Built-in',
+      onClick: () => { open(false); onPick(r.name); },
+    }))));
+    const more = shown.length - limit;
+    if (more > 0) {
+      listBox.append(button({
+        label: `Show ${Math.min(more, LIBRARY_PAGE)} more`, variant: 'secondary', block: true,
+        onClick: () => { limit += LIBRARY_PAGE; draw(); },
+      }));
+    }
+  }
+
+  return { toggle, panel, draw };
 }
 
 // ---------- main screen: Log / Routines / Insights ----------
@@ -1060,8 +1127,9 @@ async function sessionScreen(root, sessionId) {
     const listId = `gym-ex-${sessionId.slice(0, 8)}-${++suggestCount}`;
     name.input.setAttribute('list', listId);
     name.input.setAttribute('autocomplete', 'off');
-    name.append(el('datalist', { id: listId }, [...d.exercises].sort((a, b) => a.name.localeCompare(b.name))
-      .map((x) => el('option', { value: x.name }))));
+    // Suggestions: my exercises plus built-in ones I don't have yet (GYM-9).
+    name.append(el('datalist', { id: listId }, libraryEntries(d.exercises)
+      .map((r) => el('option', { value: r.name }))));
 
     const hint = el('div', { className: 'highlight', style: 'display: none' }, [
       el('span', { className: 'highlight__emoji', 'aria-hidden': 'true', text: '🕒' }),
@@ -1089,16 +1157,34 @@ async function sessionScreen(root, sessionId) {
       cardioBox.style.display = kind.value === 'cardio' ? '' : 'none';
     }
 
-    const match = () => {
+    // My exercise with this name, or the built-in one with this name (GYM-9). A built-in name I already
+    // have a linked copy of (even renamed) gives back my copy, so nothing is saved twice.
+    const resolve = () => {
       const text = tidy(name.input.value).toLowerCase();
-      return text ? d.exercises.find((x) => x.name.toLowerCase() === text) : null;
+      if (!text) return {};
+      const own = d.exercises.find((x) => x.name.toLowerCase() === text);
+      if (own) return { found: own };
+      const builtin = BUILTIN_BY_NAME.get(text);
+      if (!builtin) return {};
+      const linked = d.exercises.find((x) => x.builtinId === builtin.id);
+      return linked ? { found: linked } : { builtin };
     };
+
+    const picker = exercisePicker({
+      mine: () => d.exercises,
+      getText: () => name.input.value,
+      onPick: (picked) => { name.input.value = picked; onName(); name.input.focus(); },
+    });
+
     function onName() {
       name.setError('');
-      const found = match();
-      if (found) kind.set(found.kind);
-      kind.setDisabled(Boolean(found));
-      kindNote.textContent = found ? 'From your library.' : tidy(name.input.value) ? 'New exercise: pick its kind. It will be saved to your library.' : '';
+      const { found, builtin } = resolve();
+      const fixedKind = found?.kind ?? (builtin ? builtinKind(builtin) : null);
+      if (fixedKind) kind.set(fixedKind);
+      kind.setDisabled(Boolean(fixedKind));
+      kindNote.textContent = found ? 'From your library.'
+        : builtin ? `Built-in ${labelOf(TYPES, builtin.type).toLowerCase()} exercise. It will be saved to your library.`
+          : tidy(name.input.value) ? 'New exercise: pick its kind. It will be saved to your library.' : '';
       showKind();
       // GYM-3: "Last time" for this exercise.
       const last = found ? lastTime(d, found.id, session) : null;
@@ -1107,12 +1193,13 @@ async function sessionScreen(root, sessionId) {
         hintText.textContent = `Last time, ${shortDate(last.session.date)}: ${last.sets.map((s) => setText(s, found.kind)).join(' + ')}`;
       }
     }
-    name.input.addEventListener('input', onName);
+    // The browse list only refreshes while typing: redrawing it when the box loses focus would swallow a tap on a row.
+    name.input.addEventListener('input', () => { onName(); picker.draw(); });
     name.input.addEventListener('change', onName);
     onName();
 
     const form = el('form', { className: 'stack', novalidate: true }, [
-      name, hint,
+      name, picker.toggle, picker.panel, hint,
       el('div', { className: 'field' }, [el('span', { className: 'field__label', text: 'Kind' }), kind, kindNote]),
       strengthBox, cardioBox,
       el('div', { className: 'btn-row' }, [
@@ -1150,8 +1237,20 @@ async function sessionScreen(root, sessionId) {
         };
       }
       if (!ok) { form.querySelector('[aria-invalid="true"]')?.focus(); return; }
-      let exercise = match();
-      if (!exercise) exercise = await add('gymExercises', { name: text, kind: k });
+      const { found, builtin } = resolve();
+      let exercise = found;
+      if (builtin) {
+        // First use of a built-in exercise: save my own linked copy.
+        exercise = await add('gymExercises', {
+          name: builtin.name, kind: builtinKind(builtin), builtinId: builtin.id,
+          muscle: builtin.muscle, equipment: builtin.equipment,
+        });
+      } else if (!exercise) {
+        exercise = await add('gymExercises', { name: text, kind: k });
+      } else if (!exercise.builtinId && BUILTIN_BY_NAME.has(exercise.name.toLowerCase())) {
+        // My older exercise with a built-in name: link it, so it stays linked even if I rename it.
+        await update('gymExercises', exercise.id, { builtinId: BUILTIN_BY_NAME.get(exercise.name.toLowerCase()).id });
+      }
       await onSaved({ exerciseId: exercise.id, kind: exercise.kind, numbers, name: exercise.name });
     });
     showKind();

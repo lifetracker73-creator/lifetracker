@@ -1787,3 +1787,26 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Built-in exercises can't be picked in a workout yet (that is GYM-9); tapping one does nothing for now.
 - The Sheet shows muscle and equipment in small letters (e.g. "chest"), like the existing "Kind" column.
 - The phone gets this at the next "release".
+
+## GYM-9: Pick built-in exercises in a workout (27 Nov 2026)
+**Built**
+- 🏋️ Workout page → Add an exercise: name suggestions now include the built-in exercises too. New
+  "📖 Browse exercises" button opens a list that follows what's typed in the Exercise box, plus Muscle, Equipment
+  and Type filters; tap one to fill in its name (25 at a time, "Show more").
+- A built-in exercise sets its kind by itself: strength = sets / reps / kg; cardio, yoga and sport = minutes (and km).
+  The note says e.g. "Built-in sport exercise. It will be saved to your library."
+- First use saves my own linked copy in the 📖 Exercise library (with its muscle and equipment), so "last time",
+  records 🏆, routines, Sheets and Excel work as before. Next time it says "From your library."
+- No doubles: if I already have an exercise with that name (any capitals), mine is used and quietly linked to the
+  built-in one. A linked copy I've renamed is still found when I type the built-in name.
+- Saved data: my exercises can now also get `builtinId` (the built-in link, kept out of the Sheet). Optional; no migration.
+- Files: `gym/index.js`, `core/sync.js`. No new files.
+- Checked at 375px on a test copy with a pretend workout (removed afterwards, waiting Sync list back to 0): browse +
+  tap a row, typed built-in name, same name twice, older same-name exercise, renamed copy, own new exercise,
+  no sideways scrolling, no errors.
+- Fixed while testing: tapping a row in the browse list right after typing could be ignored; the list now only
+  refreshes while typing.
+
+**Known issues**
+- Tapping a built-in exercise in the 📖 Exercise library card (on the Log tab) still does nothing; pick it in a workout.
+- The phone gets this at the next "release".

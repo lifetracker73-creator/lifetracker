@@ -57,7 +57,7 @@ const LINKS = {
 // typeId is a workout type, not a Medical log visit type. [column, names list (optional)].
 const STORE_FIELDS = {
   gymSessions: { typeId: ['Type of workout', 'gymTypes'] },
-  gymExercises: { name: ['Exercise'] },
+  gymExercises: { name: ['Exercise'], builtinId: null }, // GYM-9: the built-in link stays out of the Sheet
   gymRoutines: { typeId: ['Type of workout', 'gymTypes'], name: ['Routine name'], items: ['Routine items'] },
   // Refills (REF-1/2/3). null = an inside link that is left out of the Sheet.
   refillItems: {
