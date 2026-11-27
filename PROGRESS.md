@@ -1885,3 +1885,28 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Each exercise is one entry per day: ticking the same exercise twice in one day isn't possible from Today
   (use the Log tab for extra entries).
 - The phone gets this at the next "release".
+
+## GYM-13: Quick add and one-tap activities (27 Nov 2026)
+**Built**
+- ☀️ Today has two new cards under today's plan:
+- "⚡ Quick add": my 6 most-used exercises (not in today's plan and not one of the one-tap buttons) as buttons, plus
+  "🔍 More" (search box + muscle / equipment / type filters, built-in and mine). Tapping one shows its numbers from
+  last time ("Last time, 23 Nov", or 3 × 10 when new) with – / + for sets, reps and kg (2.5 kg steps), or minutes
+  (5s) and km (0.5s) for cardio / yoga / sport. Save adds it to today's workout; the message has Undo.
+  A never-done weight exercise shows "+ kg"; only bodyweight ones say "bodyweight".
+- "🏃 One-tap activities": my most-used cardio / yoga / sport exercises (up to 6) with my usual minutes, e.g.
+  "🏸 Badminton 45 min". One tap saves it for today, with Undo. Until I've used 4, the starters fill the row:
+  Brisk walking 30, Surya Namaskar 10, Skipping 10, Badminton 45 min.
+- Today's workout is made by itself, by type name: Strength, Cardio, Yoga or Sports (else my first type);
+  Undo also removes a workout that's left empty.
+- Picking a built-in exercise saves my linked copy the first time (GYM-9 rules, no doubles).
+- No change to how data is saved. Files: `gym/index.js`. No new files.
+- Checked at 360px in light and dark mode on a test copy (wiped afterwards): starter buttons, one tap → Sports /
+  Yoga / Cardio workouts, Undo removes the entry and empty workout, More → search "back squat" → + weight → Save,
+  it then shows as a Quick add button with last time's numbers, no sideways scrolling, no errors.
+- Fixed while testing: after the first one-tap the other starter buttons vanished; a barbell exercise said "bodyweight".
+
+**Known issues**
+- One-tap saves minutes only (no km); use Quick add for distance.
+- Quick add doesn't show the 🏆 record cheer yet (comes with GYM-14).
+- The phone gets this at the next "release".

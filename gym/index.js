@@ -592,27 +592,28 @@ function exerciseLibrary({ mine, useCount, onRemoveCheck, onSave }) {
 
 // "📖 Browse exercises" panel in the add-exercise form (GYM-9). It lists built-in and my own exercises
 // that match the words typed in the name box plus the dropdowns; tapping one fills in its name.
-function exercisePicker({ mine, getText, onPick }) {
+// `label` and `searchBox` (a search field shown at the top of the panel) are for Quick add (GYM-13).
+function exercisePicker({ mine, getText, onPick, label = '📖 Browse exercises', searchBox = null }) {
   const filters = { search: '', show: 'all', muscle: '', equipment: '', type: '' };
   let limit = LIBRARY_PAGE;
   const listBox = el('div', { className: 'stack' });
   const note = el('p', { className: 'progress-note' });
   const refresh = () => { limit = LIBRARY_PAGE; draw(); };
   const panel = el('div', { className: 'stack' }, [
-    el('p', { className: 'progress-note', text: 'Type in the Exercise box above to search, or use the filters.' }),
+    searchBox || el('p', { className: 'progress-note', text: 'Type in the Exercise box above to search, or use the filters.' }),
     el('div', { className: 'field-grid' }, filterSelects(filters, refresh)),
     note,
     listBox,
   ]);
   panel.hidden = true;
-  const toggle = button({ label: '📖 Browse exercises ▾', variant: 'secondary', block: true, onClick: () => open(panel.hidden) });
+  const toggle = button({ label: `${label} ▾`, variant: 'secondary', block: true, onClick: () => open(panel.hidden) });
   const toggleLabel = toggle.querySelector('span') || toggle;
   toggle.setAttribute('aria-expanded', 'false');
 
   function open(on) {
     panel.hidden = !on;
     toggle.setAttribute('aria-expanded', String(on));
-    toggleLabel.textContent = `📖 Browse exercises ${on ? '▴' : '▾'}`;
+    toggleLabel.textContent = `${label} ${on ? '▴' : '▾'}`;
     if (on) refresh();
   }
 
@@ -830,12 +831,12 @@ async function mainScreen(root) {
     });
   }
 
-  function stepper(label, value, onChange, { step = 1, min = 1, max = 500 } = {}) {
+  function stepper(label, value, onChange, { step = 1, min = 1, max = 500, show = formatNumber } = {}) {
     return el('div', { className: 'field' }, [
       el('span', { className: 'field__label', text: label }),
       el('div', { className: 'btn-row', role: 'group', 'aria-label': label }, [
         button({ label: '–', variant: 'secondary', ariaLabel: `Less ${label}`, onClick: () => onChange(Math.max(min, value - step)) }),
-        el('strong', { text: formatNumber(value), 'aria-live': 'polite', style: 'text-align: center; align-self: center' }),
+        el('strong', { text: show(value), 'aria-live': 'polite', style: 'text-align: center; align-self: center' }),
         button({ label: '+', variant: 'secondary', ariaLabel: `More ${label}`, onClick: () => onChange(Math.min(max, value + step)) }),
       ]),
     ]);
@@ -984,6 +985,184 @@ async function mainScreen(root) {
     });
   }
 
+  // ---- ⚡ Quick add and 🏃 One-tap activities (GYM-13) ----
+  let quickPick = null; // { name, kind, values, source } of the exercise being added
+  const rightNow = { id: null, date: today(), createdAt: '￿' }; // "last time" may be earlier today
+  const ONE_TAP_START = [['bx-brisk-walking', 30], ['bx-surya-namaskar', 10], ['bx-skipping', 10], ['bx-badminton', 45]];
+  const builtinOf = (ex) => BUILTIN_BY_ID.get(ex?.builtinId) || BUILTIN_BY_NAME.get(ex?.name.toLowerCase() ?? '');
+  const ACTIVITY_EMOJI = [['badminton', '🏸'], ['cricket', '🏏'], ['football', '⚽'], ['table tennis', '🏓'],
+    ['tennis', '🎾'], ['basketball', '🏀'], ['volleyball', '🏐'], ['swim', '🏊'], ['cycl', '🚴'], ['walk', '🚶'],
+    ['run', '🏃']];
+  function activityEmoji(name, builtin) {
+    const hit = ACTIVITY_EMOJI.find(([word]) => name.toLowerCase().includes(word));
+    if (hit) return hit[1];
+    return builtin?.type === 'yoga' ? '🧘' : builtin?.type === 'sport' ? '🏅' : '🏃';
+  }
+
+  // Workout type for an exercise, matched by name: Strength, Cardio, Yoga or Sports; else my first type.
+  function typeIdFor(kind, builtin) {
+    const want = kind === 'strength' ? 'strength'
+      : builtin?.type === 'yoga' ? 'yoga' : builtin?.type === 'sport' ? 'sports' : 'cardio';
+    return (d.settings.types.find((t) => t.name.toLowerCase() === want) || d.settings.types[0])?.id;
+  }
+
+  // My exercises, most-used first (number of entries, then the latest).
+  function mostUsed() {
+    const use = new Map();
+    for (const s of d.sets) {
+      const session = d.sessionById.get(s.sessionId);
+      if (!session || !d.exerciseById.has(s.exerciseId)) continue;
+      const when = `${session.date} ${session.createdAt}`;
+      const u = use.get(s.exerciseId) || { count: 0, when: '' };
+      use.set(s.exerciseId, { count: u.count + 1, when: when > u.when ? when : u.when });
+    }
+    return [...use].sort((a, b) => b[1].count - a[1].count || b[1].when.localeCompare(a[1].when)).map(([id]) => id);
+  }
+
+  // Numbers to start from: the last time I did it, else gentle defaults (0 kg = bodyweight, 0 km = none).
+  function quickNumbers(exerciseId, kind) {
+    const last = exerciseId ? lastTime(d, exerciseId, rightNow) : null;
+    const values = pickKeys(last ? last.sets[last.sets.length - 1] : {}, kind);
+    if (kind === 'cardio') {
+      values.durationMin ??= 30;
+      values.distanceKm ??= 0;
+    } else {
+      values.sets ??= 3;
+      values.reps ??= 10;
+      values.weightKg ??= 0;
+    }
+    return { values, source: last ? `Last time, ${shortDate(last.session.date)}` : 'Not done before' };
+  }
+
+  // My exercise for a name (from my library or the built-in one). First use of a built-in one saves my
+  // linked copy (GYM-9 rules, no doubles).
+  async function exerciseFor(name) {
+    const lower = name.toLowerCase();
+    const own = d.exercises.find((x) => x.name.toLowerCase() === lower);
+    if (own) return own;
+    const builtin = BUILTIN_BY_NAME.get(lower);
+    if (!builtin) return null;
+    return d.exercises.find((x) => x.builtinId === builtin.id) || myCopyOf([...d.exercises], builtin);
+  }
+
+  // Saves one exercise for today, with Undo.
+  function saveForToday(name, values, after) {
+    return busy(async () => {
+      const ex = await exerciseFor(name);
+      if (!ex) return;
+      d = await loadAll();
+      const clean = { ...values };
+      if ('weightKg' in clean && !clean.weightKg) clean.weightKg = null;
+      if ('distanceKm' in clean && !clean.distanceKm) clean.distanceKm = null;
+      const saved = await addToday(await todaySessionFor(typeIdFor(ex.kind, builtinOf(ex))), ex.id, clean);
+      after?.();
+      await reload();
+      toast({
+        message: `Saved ${ex.name} · ${setText(saved, ex.kind)} 💪`, actionLabel: 'Undo',
+        onAction: async () => {
+          await remove('gymSets', saved.id);
+          d = await loadAll();
+          await tidyEmpty();
+          await reload();
+        },
+      });
+    });
+  }
+
+  function pickQuick(name) {
+    const lower = name.toLowerCase();
+    const builtin = BUILTIN_BY_NAME.get(lower);
+    const own = d.exercises.find((x) => x.name.toLowerCase() === lower)
+      || (builtin && d.exercises.find((x) => x.builtinId === builtin.id));
+    const kind = own?.kind ?? (builtin ? builtinKind(builtin) : 'strength');
+    const equipment = own?.equipment || builtinOf(own)?.equipment || builtin?.equipment || '';
+    quickPick = {
+      name: own?.name ?? builtin?.name ?? name, kind, noWeights: ['bodyweight', 'none'].includes(equipment),
+      ...quickNumbers(own?.id, kind),
+    };
+    drawToday();
+  }
+
+  function quickEditor() {
+    const { name, kind, values, source, noWeights } = quickPick;
+    const tenth = (v) => Math.round(v * 10) / 10;
+    const set = (k, round = (v) => v) => (v) => { values[k] = round(v); drawToday(); };
+    const steppers = kind === 'cardio'
+      ? [stepper('Minutes', values.durationMin, set('durationMin'), { step: 5, max: 600 }),
+        stepper('Distance', values.distanceKm, set('distanceKm', tenth),
+          { step: 0.5, min: 0, show: (v) => (v ? kmText(v) : 'no km') })]
+      : [stepper('Sets', values.sets, set('sets'), { max: 50 }),
+        stepper('Reps', values.reps, set('reps')),
+        stepper('Weight', values.weightKg, set('weightKg', tenth),
+          { step: 2.5, min: 0, show: (v) => (v ? kgText(v) : noWeights ? 'bodyweight' : '+ kg') })];
+    return el('div', { className: 'stack' }, [
+      el('p', { className: 'list-item__title', text: name }),
+      el('p', { className: 'progress-note', text: source }),
+      ...steppers,
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { quickPick = null; drawToday(); } }),
+        button({
+          label: 'Save', icon: 'check', variant: 'primary',
+          onClick: () => saveForToday(name, values, () => { quickPick = null; }),
+        }),
+      ]),
+    ]);
+  }
+
+  // Up to 6 cardio / yoga / sport activities with my usual minutes. Until I've used 4, the starters
+  // (Brisk walking, Surya Namaskar, Skipping, Badminton) fill the row.
+  function oneTapItems() {
+    const used = mostUsed().filter((id) => d.kindOf(id) === 'cardio').slice(0, 6).map((id) => {
+      const ex = d.exerciseById.get(id);
+      return { id, name: ex.name, builtin: builtinOf(ex), minutes: quickNumbers(id, 'cardio').values.durationMin };
+    });
+    const have = new Set(used.map((a) => a.builtin?.id).filter(Boolean));
+    const starters = ONE_TAP_START.filter(([builtinId]) => BUILTIN_BY_ID.has(builtinId) && !have.has(builtinId))
+      .map(([builtinId, minutes]) => {
+        const b = BUILTIN_BY_ID.get(builtinId);
+        return { id: null, name: b.name, builtin: b, minutes };
+      });
+    return [...used, ...starters.slice(0, Math.max(0, 4 - used.length))];
+  }
+
+  function quickCards(planIds) {
+    const oneTap = oneTapItems();
+    const taken = new Set([...planIds, ...oneTap.map((a) => a.id)]);
+    const quickIds = mostUsed().filter((id) => !taken.has(id)).slice(0, 6);
+    const searchBox = input({ label: 'Search exercises', placeholder: 'e.g. squat' });
+    const picker = exercisePicker({
+      mine: () => d.exercises, getText: () => searchBox.input.value, label: '🔍 More', searchBox,
+      onPick: (name) => pickQuick(name),
+    });
+    searchBox.input.addEventListener('input', () => picker.draw());
+    const quick = card({
+      title: '⚡ Quick add',
+      children: [el('div', { className: 'stack' }, [
+        quickIds.length
+          ? el('div', { className: 'pill-wrap' }, quickIds.map((id) => button({
+            label: d.exerciseName(id), variant: quickPick?.name === d.exerciseName(id) ? 'primary' : 'secondary',
+            onClick: () => pickQuick(d.exerciseName(id)),
+          })))
+          : el('p', { className: 'progress-note', text: 'Your most-used exercises show here. Find any exercise with 🔍 More.' }),
+        quickPick ? quickEditor() : null,
+        picker.toggle,
+        picker.panel,
+      ])],
+    });
+    const taps = card({
+      title: '🏃 One-tap activities',
+      children: [el('div', { className: 'stack' }, [
+        el('p', { className: 'progress-note', text: 'One tap saves it for today with your usual minutes.' }),
+        el('div', { className: 'pill-wrap' }, oneTap.map((a) => button({
+          label: `${activityEmoji(a.name, a.builtin)} ${a.name} ${formatNumber(a.minutes)} min`, variant: 'secondary',
+          ariaLabel: `Save ${a.name}, ${formatNumber(a.minutes)} minutes, for today`,
+          onClick: () => saveForToday(a.name, { durationMin: a.minutes, distanceKm: null }),
+        }))),
+      ])],
+    });
+    return [quick, taps];
+  }
+
   function drawToday() {
     const todayKey = dayKeyOf(today());
     const routine = plannedRoutine(todayKey);
@@ -1007,6 +1186,7 @@ async function mainScreen(root) {
     const weekLine = WEEK_DAYS.map(([key, dayName]) => `${dayName.slice(0, 3)} ${plannedRoutine(key)?.name ?? 'Rest'}`).join(' · ');
     todayView.replaceChildren(
       card({ title: `☀️ ${formatDate(today(), { weekday: true })}`, module: 'gym', children: [body] }),
+      ...quickCards(planIds),
       alsoDone(planIds) || '',
       editingWeek ? weekEditor() : card({
         title: '🗓️ My week',
