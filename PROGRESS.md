@@ -2013,3 +2013,19 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Your salary and birth date are saved on the phone, in backups and in your own Google Sheet (never in the app code).
 - The phone gets this at the next "release".
+
+## FO-2 and FO-3: 🗓️ Life in weeks and where your days go (27 Nov 2026)
+**Built**
+- FO-2: 🗓️ Life tab: "2,249 weeks ahead of you ✨", weeks already lived, years ahead in friendly words, and a dot
+  grid (one row per year, 52 dots each): filled = lived, a ringed dot = this week, faint = ahead. Drawn as one
+  picture so it stays quick; redrawn when light/dark or the theme changes. With "Hide the life countdown" on, the
+  numbers and grid are hidden.
+- FO-3: "Where your days go": each activity's hours a day, % of the day, a small bar, and how many of your weeks ahead
+  it takes; "✨ Truly free: X h a day (Y%)" and truly free weeks ahead. Sleep uses the 😴 Sleep log average when not
+  typed in (marked "from your 😴 Sleep log"). Over 24 h shows a gentle note.
+- Nothing new is saved: all worked out on screen. File: `findout/index.js`.
+- Checked at 360px in dark mode on a test copy with fake numbers (born 1 Jan 1990, 80 years): 1,925 weeks lived,
+  2,249 ahead, 43.1 years, activity weeks and truly free weeks match by hand; hide setting; no sideways scrolling, no errors.
+
+**Known issues**
+- The grid uses 52 dots a year, so the dot count can differ from "weeks lived" by a few (a year is 52.18 weeks).

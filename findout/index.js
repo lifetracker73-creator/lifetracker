@@ -2,7 +2,7 @@
 // Tabs: 🗓️ Life, 💰 Time = ₹, 📱 Screen, ⚙️ Settings ("#/findout/<tab>").
 // Every personal number is typed in by the user and saved only on the phone (and their own Sheet).
 // The maths lives in core/findout.js (shared with Home and the app start).
-import { el, card, button, input, toast } from '../core/ui.js';
+import { el, card, button, input, toast, progressBar } from '../core/ui.js';
 import { list } from '../core/storage.js';
 import { today } from '../core/dates.js';
 import { formatNumber, parseMoney } from '../core/format.js';
@@ -60,8 +60,128 @@ export async function render(root, { path = [] } = {}) {
 
 // ---------- 🗓️ Life (FO-2, FO-3) ----------
 
-async function lifeTab() {
-  return [card({ title: 'Life in weeks', module: 'findout', children: [note('Coming soon ✨')] })];
+const goSettings = () => el('a', { className: 'btn btn--secondary btn--block', href: '#/findout/settings' }, [
+  el('span', { text: '⚙️ Open Find Out settings' }),
+]);
+
+function lifeTab(data) {
+  const { view, settings, sleepFromLog } = data;
+  const life = fo.lifeWeeks(view);
+  const cards = [];
+  if (settings.hideCountdown) {
+    cards.push(card({ title: 'Life in weeks', module: 'findout', children: [
+      note('The life countdown is hidden. You can show it again in ⚙️ Settings.'),
+    ] }));
+  } else if (!life) {
+    cards.push(card({ title: 'Life in weeks', module: 'findout', children: [el('div', { className: 'stack' }, [
+      el('p', { className: 'muted', text: 'See your whole life as little dots, one for every week, and how many wonderful weeks are still ahead of you.' }),
+      goSettings(),
+    ])] }));
+  } else {
+    cards.push(lifeCard(life));
+  }
+  cards.push(daysCard(view, settings.hideCountdown ? null : life, sleepFromLog));
+  return cards;
+}
+
+// FO-2: weeks lived, weeks ahead and the dot grid.
+function lifeCard(life) {
+  const box = el('div', { className: 'chart-box' });
+  const canvas = el('canvas', {
+    role: 'img',
+    'aria-label': `Life grid: ${formatNumber(life.gridYears)} rows of 52 weeks. ${formatNumber(life.lived)} weeks lived, ${formatNumber(life.ahead)} weeks ahead.`,
+  });
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  box.style.height = 'auto';
+  box.append(canvas);
+  const drawLater = () => requestAnimationFrame(() => drawGrid(canvas, life));
+  drawLater();
+  const onTheme = () => { if (canvas.isConnected) drawLater(); else document.removeEventListener('appearancechange', onTheme); };
+  document.addEventListener('appearancechange', onTheme);
+  const ahead = life.ahead;
+  const cheer = ahead > 0
+    ? `That's about ${n1(life.yearsAhead)} years of mornings, people and adventures. Make this week a good one 🌱`
+    : 'Every week from here is a bonus week. Enjoy it 🌟';
+  return card({ title: 'Life in weeks', module: 'findout', children: [el('div', { className: 'stack' }, [
+    el('p', { className: 'progress-stats' }, [
+      el('span', { className: 'progress-stats__amount', text: `${formatNumber(ahead)} weeks ahead of you ✨` }),
+    ]),
+    note(`You've already lived ${formatNumber(life.lived)} weeks, full of stories.`),
+    note(cheer),
+    box,
+    note('Each dot is one week, each row one year. Filled dots are weeks lived; the glowing one is this week.'),
+  ])] });
+}
+
+// One soft dot per week: filled = lived, ring = this week, faint = ahead. Redrawn on theme change.
+function drawGrid(canvas, life) {
+  const width = canvas.clientWidth || 300;
+  const cols = 52;
+  const gap = width / cols;
+  const r = Math.max(1.2, gap * 0.36);
+  const rows = life.gridYears;
+  const height = Math.ceil(rows * gap);
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  canvas.style.height = `${height}px`;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const css = getComputedStyle(canvas);
+  const accent = css.getPropertyValue('--accent').trim() || '#b5e6df';
+  const text = css.getPropertyValue('--color-text').trim() || '#333';
+  const faint = css.getPropertyValue('--color-text-muted').trim() || '#999';
+  const filled = life.gridFilled;
+  for (let i = 0; i < rows * cols; i++) {
+    const x = (i % cols) * gap + gap / 2;
+    const y = Math.floor(i / cols) * gap + gap / 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    if (i < filled) {
+      ctx.fillStyle = accent;
+      ctx.fill();
+    } else if (i === filled) {
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, r * 0.6);
+      ctx.strokeStyle = text;
+      ctx.stroke();
+    } else {
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = faint;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+// FO-3: where the hours of a day go, and the truly free time left.
+function daysCard(view, life, sleepFromLog) {
+  const share = fo.activityShare(view, life ? life.ahead : null);
+  if (!share.rows.length) {
+    return card({ title: 'Where your days go', module: 'findout', children: [el('div', { className: 'stack' }, [
+      el('p', { className: 'muted', text: 'Add your average hours for sleep, getting ready, travel, chores, cooking and work to see how much truly free time you have.' }),
+      goSettings(),
+    ])] });
+  }
+  const rows = share.rows.map((r) => el('div', { className: 'stack' }, [
+    el('div', { className: 'list-item__title', text: `${r.label}: ${n1(r.hours)} h a day` }),
+    progressBar({ value: r.hours, max: 24, label: r.label }),
+    note([
+      `${formatNumber(r.pct, 0)}% of every day`,
+      r.weeks != null ? `about ${formatNumber(Math.round(r.weeks))} of your weeks ahead` : '',
+      r.key === 'sleep' && sleepFromLog ? 'from your 😴 Sleep log' : '',
+    ].filter(Boolean).join(' · ')),
+  ]));
+  const free = el('div', { className: 'highlight' }, [
+    el('span', { className: 'highlight__emoji', 'aria-hidden': 'true', text: '✨' }),
+    el('p', { className: 'highlight__text', text: share.over
+      ? `These add up to ${n1(share.used)} hours, more than a day has 😊 Please check them in ⚙️ Settings.`
+      : `Truly free: ${n1(share.freeHours)} h a day (${formatNumber(share.freePct, 0)}%)${share.freeWeeks != null
+        ? `. That's about ${formatNumber(Math.round(share.freeWeeks))} truly free weeks ahead, all yours to spend 💛` : ' 💛'}` }),
+  ]);
+  return card({ title: 'Where your days go', module: 'findout', children: [el('div', { className: 'stack' }, [...rows, free])] });
 }
 
 // ---------- 💰 Time = ₹ (FO-4, FO-5, FO-6) ----------
