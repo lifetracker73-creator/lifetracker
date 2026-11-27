@@ -6,6 +6,7 @@ import { el, card, button, input, toast, progressBar, list as uiList, listItem, 
 import { list, add, update, remove, restore } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatMoney, formatNumber, parseMoney } from '../core/format.js';
+import { lineChart, doughnutChart } from '../core/charts.js';
 import * as fo from '../core/findout.js';
 
 const TABS = [['life', '🗓️ Life'], ['money', '💰 Time = ₹'], ['screen', '📱 Screen'], ['settings', '⚙️ Settings']];
@@ -360,8 +361,243 @@ function totalCard(p, hourly, expenses) {
 
 // ---------- 📱 Screen (FO-7, FO-8, FO-9) ----------
 
-async function screenTab() {
-  return [card({ title: 'Screen time reality', module: 'findout', children: [note('Coming soon ✨')] })];
+const hoursText = (min) => {
+  const h = Math.round((min / 60) * 10) / 10;
+  return `${n1(h)} h`;
+};
+const SCREEN_COLORS = { productive: '--accent-weight', doomscrolling: '--accent-medical', mixed: '--accent-gym', free: '--accent-findout' };
+
+function screenTab(data, redraw) {
+  const { screens, view, settings } = data;
+  const latest = screens.length ? screens[screens.length - 1] : null;
+  const life = settings.hideCountdown ? null : fo.lifeWeeks(view);
+  const cards = [updateCard(screens, redraw), helpCard()];
+  if (latest) {
+    cards.push(projectionCard(latest, view, life));
+    cards.push(dayCard(latest, view));
+    cards.push(trendCard(screens));
+    const tips = screenInsights(screens);
+    if (tips.length) cards.push(card({ title: 'Insights', module: 'findout', children: [el('div', { className: 'stack' }, tips.map(([emoji, text]) => el('div', { className: 'highlight' }, [
+      el('span', { className: 'highlight__emoji', 'aria-hidden': 'true', text: emoji }),
+      el('p', { className: 'highlight__text', text }),
+    ])))] }));
+    cards.push(pastCard(screens, redraw));
+  }
+  return cards;
+}
+
+// FO-7: type in today's screen time and top 5 apps. Saving on a date that already has an update replaces it.
+function updateCard(screens, redraw) {
+  const box = el('div', { className: 'stack' });
+  const latest = screens.length ? screens[screens.length - 1] : null;
+
+  function form(entry) {
+    // A new update starts from the last one's apps, so only the hours need changing.
+    const base = entry || (latest ? { apps: latest.apps.map((a) => ({ ...a })), totalMin: latest.totalMin } : { apps: [] });
+    const date = input({ label: 'Date', type: 'date', value: entry?.date || today() });
+    date.input.max = today();
+    const total = numberField({ label: 'Total screen time (hours a day)', value: blank(base.totalMin) ? '' : Math.round((base.totalMin / 60) * 100) / 100, min: 0, max: 24, step: 0.25, placeholder: 'e.g. 5.5' });
+    const apps = [0, 1, 2, 3, 4].map((i) => {
+      const a = base.apps[i] || {};
+      const name = input({ label: `App ${i + 1}`, value: a.name || '', placeholder: i === 0 ? 'e.g. Instagram' : '' });
+      const hours = numberField({ label: 'Hours a day', value: blank(a.minutes) ? '' : Math.round((a.minutes / 60) * 100) / 100, min: 0, max: 24, step: 0.25 });
+      const tag = input({ label: 'Kind', type: 'select', value: a.tag || 'doomscrolling', options: Object.entries(fo.TAGS).map(([value, t]) => ({ value, label: t.label })) });
+      return { name, hours, tag, row: el('div', { className: 'stack' }, [name, el('div', { className: 'field-grid' }, [hours, tag])]) };
+    });
+    const msg = el('p', { className: 'muted', role: 'status' });
+    const f = el('form', { className: 'stack', novalidate: true }, [
+      date, total,
+      el('p', { className: 'settings-note', text: 'Your top 5 apps (leave the rest blank). Productive = work, learning, calls. Doomscrolling = endless feeds. Mixed = a bit of both.' }),
+      ...apps.map((a) => a.row),
+      el('div', { className: 'btn-row' }, [
+        entry ? button({ label: 'Cancel', variant: 'secondary', onClick: () => { box.replaceChildren(form(null)); } }) : null,
+        button({ label: entry ? 'Save changes' : 'Save update', variant: 'primary', type: 'submit' }),
+      ]),
+      msg,
+    ]);
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const d = date.input.value;
+      const dOk = /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today();
+      date.setError(dOk ? '' : 'Please pick today or an earlier day.');
+      const t = total.read(true);
+      const rows = apps.map((a) => ({ a, h: a.hours.read(!!a.name.input.value.trim()) }));
+      if (!dOk || !t.ok || rows.some(({ h }) => !h.ok)) return;
+      const list2 = rows.filter(({ a }) => a.name.input.value.trim()).map(({ a, h }) => ({
+        name: a.name.input.value.trim().slice(0, 60), minutes: Math.round(h.value * 60), tag: a.tag.input.value,
+      }));
+      const totalMin = Math.round(t.value * 60);
+      const appsMin = list2.reduce((s, a) => s + a.minutes, 0);
+      if (appsMin > totalMin) { msg.textContent = `Your apps add up to ${hoursText(appsMin)}, more than the total of ${hoursText(totalMin)}. Please check the numbers.`; return; }
+      const values = { date: d, totalMin, apps: list2 };
+      const sameDay = screens.find((s) => s.date === d && s.id !== entry?.id);
+      if (entry) await update('findoutScreen', entry.id, values);
+      else if (sameDay) await update('findoutScreen', sameDay.id, values);
+      else await add('findoutScreen', values);
+      if (entry && sameDay) await remove('findoutScreen', sameDay.id); // one update per date
+      toast({ message: sameDay ? 'Saved ✅ (replaced that day\'s update)' : 'Saved ✅' });
+      redraw();
+    });
+    f.entryId = entry?.id || null;
+    return f;
+  }
+
+  box.append(form(null));
+  updateCard.edit = (entry) => { box.replaceChildren(form(entry)); box.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  return card({ title: 'Update my screen time', module: 'findout', children: [
+    el('p', { className: 'muted', text: latest ? `Last update: ${formatDate(latest.date)}. A new one each week shows your trend.` : 'The app can\'t read your screen time, so copy it from your phone once a week. It takes two minutes.' }),
+    box,
+  ] });
+}
+
+function helpCard() {
+  const q = (title, steps) => el('details', { className: 'settings-details' }, [
+    el('summary', { text: title }),
+    el('ol', { className: 'settings-steps' }, steps.map((s) => el('li', { text: s }))),
+  ]);
+  return card({ title: 'How do I find these numbers?', module: 'findout', children: [el('div', { className: 'stack' }, [
+    q('🤖 Android (Digital Wellbeing)', [
+      'Open Settings.',
+      'Tap "Digital Wellbeing & parental controls" (on some phones it\'s under "Digital Wellbeing").',
+      'The big number in the circle is today\'s screen time. Tap the circle or "Dashboard" to see each app.',
+      'For a fair picture, look at a few days and use a typical day\'s numbers.',
+    ]),
+    q('🍎 iPhone (Screen Time)', [
+      'Open Settings and tap "Screen Time".',
+      'Tap "See All App & Website Activity".',
+      'Choose "Week" at the top: it shows your daily average and your most used apps.',
+      'Type the daily average as the total, and the top apps\' hours a day.',
+    ]),
+    note('Menus can look a little different on each phone. Search Settings for "screen time" if you can\'t find it.'),
+  ])] });
+}
+
+// FO-8: if I keep going like this.
+function projectionCard(latest, view, life) {
+  const split = fo.screenSplit(latest);
+  const sleep = fo.hoursOf(view).sleep;
+  const waking = 24 - (sleep > 0 ? sleep : 8);
+  const wakingPct = (min) => (min / 60 / waking) * 100;
+  const periods = [[5, 'Next 5 years'], [10, 'Next 10 years']];
+  if (life && life.yearsAhead > 0) periods.push([life.yearsAhead, 'All the years ahead of you']);
+  const yearsWord = (y) => (y >= 1 ? `${n1(y)} ${y >= 0.95 && y < 1.05 ? 'year' : 'years'}` : `${formatNumber(Math.round(y * 365.25))} days`);
+  const rows = periods.map(([years, label]) => {
+    const all = fo.projection(split.total, years);
+    const prod = fo.projection(split.productive, years);
+    const doom = fo.projection(split.doomscrolling, years);
+    return el('div', { className: 'stack' }, [
+      el('div', { className: 'list-item__title', text: label }),
+      note(`📱 ${formatNumber(Math.round(all.hours))} hours on screens, about ${yearsWord(all.years)} of non-stop time.`),
+      note(`🌱 Productive: ${formatNumber(Math.round(prod.hours))} h (${yearsWord(prod.years)}) · 🌀 Doomscrolling: ${formatNumber(Math.round(doom.hours))} h (${yearsWord(doom.years)})`),
+    ]);
+  });
+  const parts = [
+    ['🌱 Productive', split.productive], ['🌀 Doomscrolling', split.doomscrolling], ['🔀 Mixed', split.mixed], ['📦 Other', split.other],
+  ].filter(([, m]) => m > 0);
+  return card({ title: 'If I keep going like this', module: 'findout', children: [el('div', { className: 'stack' }, [
+    el('p', { className: 'progress-stats' }, [el('span', { className: 'progress-stats__amount', text: `${hoursText(split.total)} a day on screens` })]),
+    note(`That's ${formatNumber(wakingPct(split.total), 0)}% of your waking hours (${n1(waking)} h awake${sleep > 0 ? '' : ', counting 8 h of sleep'}).`),
+    ...parts.map(([label, m]) => el('div', { className: 'stack' }, [
+      el('div', { className: 'list-item__title', text: `${label}: ${hoursText(m)} a day · ${formatNumber(wakingPct(m), 0)}% of waking hours` }),
+      progressBar({ value: m, max: Math.max(1, split.total), label }),
+    ])),
+    ...rows,
+  ])] });
+}
+
+// FO-9: my average day as a doughnut chart.
+function dayCard(latest, view) {
+  const split = fo.screenSplit(latest);
+  const h = fo.hoursOf(view);
+  const labels = [];
+  const values = [];
+  const colors = [];
+  for (const a of fo.ACTIVITIES) {
+    if (h[a.key] > 0) { labels.push(a.label); values.push(h[a.key]); colors.push(a.color); }
+  }
+  const screenParts = [
+    ['🌱 Productive screen', split.productive, SCREEN_COLORS.productive],
+    ['🌀 Doomscrolling', split.doomscrolling, SCREEN_COLORS.doomscrolling],
+    ['🔀 Mixed & other screen', split.mixed + split.other, SCREEN_COLORS.mixed],
+  ];
+  for (const [label, m, color] of screenParts) {
+    if (m > 0) { labels.push(label); values.push(Math.round((m / 60) * 100) / 100); colors.push(color); }
+  }
+  const used = values.reduce((s, v) => s + v, 0);
+  const free = Math.max(0, 24 - used);
+  if (free > 0) { labels.push('✨ Truly free'); values.push(Math.round(free * 100) / 100); colors.push(SCREEN_COLORS.free); }
+  const box = el('div');
+  // Drawn once the card is on screen, so the chart can read the app's colours.
+  requestAnimationFrame(() => doughnutChart(box, { labels, values, colors, format: (v) => `${n1(v)} h` }).catch((err) => console.error(err)));
+  return card({ title: 'My average day', module: 'findout', children: [el('div', { className: 'stack' }, [
+    box,
+    note(used > 24
+      ? `This adds up to ${n1(used)} hours, more than a day has. Screen time often happens during work or travel, so some of it is counted twice. Fine-tune your hours in ⚙️ Settings if you like.`
+      : `✨ Truly free: ${n1(free)} h a day. Hours for sleep, work and chores come from ⚙️ Settings.`),
+  ])] });
+}
+
+// FO-9: doomscrolling over time.
+function trendCard(screens) {
+  if (screens.length < 2) {
+    return card({ title: 'Doomscrolling trend', module: 'findout', children: [note('Save one more update (next week) to see your trend line here 📉')] });
+  }
+  const recent = screens.slice(-26);
+  const box = el('div');
+  requestAnimationFrame(() => lineChart(box, {
+    module: 'findout',
+    labels: recent.map((s) => s.date),
+    series: [{ label: 'Doomscrolling', values: recent.map((s) => Math.round((fo.screenSplit(s).doomscrolling / 60) * 100) / 100) }],
+    format: (v) => `${n1(v)} h`,
+  }).catch((err) => console.error(err)));
+  return card({ title: 'Doomscrolling trend', module: 'findout', children: [box, note('Hours a day of doomscrolling at each update.')] });
+}
+
+// FO-8: up to 3 encouraging insights from simple rules.
+function screenInsights(screens) {
+  const latest = fo.screenSplit(screens[screens.length - 1]);
+  const tips = [];
+  const doom = latest.doomscrolling;
+  if (doom >= 30) {
+    tips.push(['🎁', `Cutting doomscrolling by 30 min a day gives you back ${n1(fo.daysBackPerYear(30))} days a year.`]);
+  }
+  if (screens.length >= 2) {
+    const prevEntry = screens[screens.length - 2];
+    const diff = doom - fo.screenSplit(prevEntry).doomscrolling;
+    if (diff <= -10) tips.push(['🎉', `Your doomscrolling is down ${hoursOrMin(-diff)} a day since ${formatDate(prevEntry.date)}. That's ${n1(fo.daysBackPerYear(-diff))} days a year back in your hands!`]);
+    else if (diff >= 10) tips.push(['💪', `Doomscrolling went up ${hoursOrMin(diff)} a day since ${formatDate(prevEntry.date)}. A small cut this week still counts.`]);
+  }
+  if (latest.productive >= 60) {
+    tips.push(['🌱', `${hoursText(latest.productive)} a day of productive screen time. Nice, that's time well used.`]);
+  } else if (doom > latest.productive && doom >= 15) {
+    tips.push(['📚', `Swapping 15 min of doomscrolling a day for a book or a walk adds up to ${formatNumber(Math.round((15 / 60) * 365.25))} hours a year.`]);
+  }
+  if (!tips.length) tips.push(['✨', 'Your screen time looks balanced. Keep updating weekly to see your trend.']);
+  return tips.slice(0, 3);
+}
+
+function hoursOrMin(min) {
+  const m = Math.round(min);
+  return m >= 60 ? hoursText(m) : `${m} min`;
+}
+
+// FO-7: past updates, newest first: tap to edit, 🗑️ to delete (Undo).
+function pastCard(screens, redraw) {
+  const rows = [...screens].reverse().map((s) => {
+    const split = fo.screenSplit(s);
+    return listItem({
+      title: formatDate(s.date),
+      subtitle: `${hoursText(split.total)} a day · 🌀 ${hoursText(split.doomscrolling)} · 🌱 ${hoursText(split.productive)}${s.apps.length ? ` · ${s.apps.map((a) => a.name).join(', ')}` : ''}`,
+      onClick: () => updateCard.edit?.(s),
+      actions: [button({ icon: 'trash', variant: 'ghost', ariaLabel: `Delete the update of ${formatDate(s.date)}`, onClick: async () => {
+        const gone = await remove('findoutScreen', s.id);
+        toast({ message: `Deleted the update of ${formatDate(s.date)}`, actionLabel: 'Undo', onAction: async () => { await restore('findoutScreen', gone); redraw(); } });
+        redraw();
+      } })],
+    });
+  });
+  rows.forEach((r) => r.classList.add('list-item--wrap'));
+  return card({ title: 'Past updates', module: 'findout', children: [uiList(rows)] });
 }
 
 // ---------- ⚙️ Settings (FO-1): every input, editable anytime ----------

@@ -2053,3 +2053,27 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Money expenses are only added when the app is opened (a web app can't run in the background).
 - Deleting a recurring expense keeps the expenses it already put in Money.
+
+## FO-7, FO-8 and FO-9: 📱 Screen time reality (27 Nov 2026)
+**Built**
+- FO-7: "Update my screen time": date, total hours a day and up to 5 top apps (name, hours a day, kind: 🌱 Productive /
+  🌀 Doomscrolling / 🔀 Mixed). A new update starts filled with the last one's apps. Saving on a day that already has an
+  update replaces it (one per date). "How do I find these numbers?" with steps for Android (Digital Wellbeing) and
+  iPhone (Screen Time). Past updates, newest first: tap to edit, 🗑️ with Undo. The weekly reminder (⚙️ Settings, chosen
+  day) shows a phone notification or an in-app banner when the app opens if there's been no update for 7 days, once a week.
+- FO-8: "If I keep going like this": hours a day, % of waking hours (24 − sleep), split by kind with bars; hours and
+  years over the next 5 years, 10 years and all the years ahead (from 🗓️ Life; hidden when the countdown is hidden).
+  Up to 3 encouraging insights (e.g. "Cutting doomscrolling by 30 min a day gives you back 7.6 days a year",
+  "down 1 h a day since 20 Nov 🎉").
+- FO-9: 🥧 "My average day" doughnut chart (sleep, work and the other activities, productive screen, doomscrolling,
+  mixed & other screen, truly free) and a 📉 doomscrolling trend line (from 2 updates). New `doughnutChart()` in
+  `core/charts.js` using the app's own pastel colours (nothing new loaded).
+- Files: `findout/index.js`, `core/findout.js`, `core/charts.js`.
+- Checked at 360px in dark mode on a test copy with fake updates (6 h then 5 h a day): projections match by hand,
+  insights, both charts in the right colours, Sheet row with App 1–5 columns, reminder rules (due, too soon, once a
+  week, off), no sideways scrolling, no errors.
+- Fixed while testing: charts were drawn before their card was on screen and came out black.
+
+**Known issues**
+- Screen time usually overlaps work or travel, so the average day can add up to more than 24 h; it then says so.
+- The reminder can't fire while the app is fully closed (same as Tasks reminders).

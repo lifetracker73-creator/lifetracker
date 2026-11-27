@@ -354,3 +354,78 @@ export function barChart(box, config) {
 export function lineChart(box, config) {
   return makeChart(box, 'line', config);
 }
+
+/**
+ * FO-9: doughnut ("pie") chart in the house style, e.g. the parts of an average day.
+ *   await doughnutChart(box, {
+ *     labels: ['😴 Sleep', '💼 Work'], values: [8, 9],
+ *     colors: ['--accent-sleep', '--accent-money'],  // CSS colour names from styles.css (no new colours)
+ *     format: (v) => `${v} h`,
+ *   });
+ * The legend sits underneath; tapping a slice shows its value and % of the whole.
+ */
+export async function doughnutChart(box, config) {
+  const Chart = await loadChartJs();
+  const { labels = [], values = [], colors = [], format, height = 300 } = config;
+  box.replaceChildren();
+  box.classList.add('chart-box');
+  box.style.height = `${height}px`;
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('role', 'img');
+  box.appendChild(canvas);
+  const fmt = (v) => (format ? format(v) : new Intl.NumberFormat('en-IN').format(v));
+  const total = values.reduce((s, v) => s + (Number(v) || 0), 0);
+  const pct = (v) => (total ? Math.round((v / total) * 100) : 0);
+
+  const build = () => {
+    const theme = readTheme(box);
+    const font = { family: theme.font, size: Math.round(12 * theme.textScale) };
+    return {
+      data: {
+        labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors.map((c) => cssVar(box, c) || theme.accent),
+          borderColor: theme.surface,
+          borderWidth: 3,
+          hoverOffset: 6,
+          borderRadius: 6,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '58%',
+        animation: reducedMotion() ? false : { duration: 500, easing: 'easeOutQuart' },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: theme.muted, font, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 12 },
+          },
+          tooltip: {
+            backgroundColor: theme.tooltipBg, titleColor: theme.tooltipText, bodyColor: theme.tooltipText,
+            bodyFont: font, padding: 10, cornerRadius: 12, usePointStyle: true,
+            callbacks: { label: (item) => ` ${item.label}: ${fmt(item.parsed)} (${pct(item.parsed)}%)` },
+          },
+        },
+      },
+    };
+  };
+  const first = build();
+  const chart = new Chart(canvas, { type: 'doughnut', ...first });
+  canvas.setAttribute('aria-label', `Chart: ${labels.map((l, i) => `${l} ${fmt(values[i])} (${pct(values[i])}%)`).join(', ')}`);
+  const retheme = () => {
+    const next = build();
+    chart.data.datasets = next.data.datasets;
+    chart.options = next.options;
+    chart.update('none');
+  };
+  document.addEventListener('appearancechange', retheme);
+  return {
+    destroy() {
+      document.removeEventListener('appearancechange', retheme);
+      chart.destroy();
+      box.replaceChildren();
+    },
+  };
+}
