@@ -499,6 +499,22 @@ Log, Routines and Insights tabs stay as they are, one tap away. Build after GYM-
 | GYM-13 | Quick add (6 most-used exercises + 🔍 More, – / + numbers from last time, Save) and one-tap activities with my usual minutes and Undo |
 | GYM-14 | Weight going up: rep ranges in routines (editor + ready-made ranges), "+step" button by equipment (ticks the row), "Ready to go up" suggestion with keep, record cheer, "up X kg this month" note |
 
+## GYM MY WORKOUTS: I'm in charge of my workouts (added 27 Nov 2026)
+- Gym log tabs become: ☀️ Today, 💪 My workouts, 📊 Insights. The 📋 Log and 📝 Routines tabs are removed
+  (past-workout list, add-a-workout form, workout types list, exercise library card, "Start a routine").
+- Nothing saved is deleted: past workouts still count for Insights, streaks, records and "last time" numbers.
+  My workouts are the same saved routines (no change to how data is saved). ✏️ on "Also done today" still opens a workout.
+- 💪 My workouts: "+ New workout" and tap a workout to edit it: name, type, and exercises. Each exercise has any name
+  I type (with optional 🔍 ideas from the built-in list), "Weights" (sets × reps × kg, optional rep range) or
+  "Time" (minutes, km); add, rename, remove, reorder. Each workout has "☀️ Do today" and Delete (Undo).
+- ✨ Ready-made workouts stay as optional ideas in My workouts: view, "Save to my workouts", "☀️ Do today".
+- ☀️ Today: "Choose today's workout" lists my workouts (and "Nothing today"); the choice is for today only.
+  If I haven't chosen, 🗓️ My week's plan for today is used. New gym setting `todayPick` ({ date, routineId }).
+
+| Code | Unit |
+|---|---|
+| GYM-15 | Remove Log and Routines tabs; 💪 My workouts tab (create / edit / delete my own workouts with my own exercise names, ready-made ideas); choose today's workout on ☀️ Today (overrides My week for today) |
+
 ---
 
 ## FOOD LIBRARY: built-in Indian foods (added 27 Nov 2026)
@@ -566,7 +582,7 @@ sugar, sodium and source, as a file on my laptop for me to check against a packe
 ## Suggested build order
 CORE-1 → CORE-2 → CORE-3 → CORE-4 → CORE-5 → WTR-1 → SHEETS-SYNC → WTR-2 → CORE-6 → WTR-3 → WGT-1…3 →
 SLP-1…2 → MON-1…6 → TSK-1…2 → CORE-9 → TSK-3…4 → RDG-1…4 → FOOD-1…6 → MED-1…6 →
-CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…14 → FOOD-7…12
+CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…15 → FOOD-7…12
 
 ---
 

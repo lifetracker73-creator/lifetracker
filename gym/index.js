@@ -43,8 +43,10 @@ const kmText = (km) => `${formatNumber(km, 2)} km`;
 
 // Gym settings, saving the starter workout types the first time.
 async function loadSettings() {
-  const s = await getSettings('gym', { types: [], typesSeeded: false, weeklyGoal: DEFAULT_GOAL, weekPlan: {} });
+  const s = await getSettings('gym', { types: [], typesSeeded: false, weeklyGoal: DEFAULT_GOAL, weekPlan: {}, todayPick: null });
   if (!s.weekPlan || typeof s.weekPlan !== 'object') s.weekPlan = {};
+  // GYM-15: the workout I chose for one day ({ date, routineId }; routineId '' = nothing that day).
+  if (!s.todayPick || typeof s.todayPick !== 'object') s.todayPick = null;
   if (!s.typesSeeded) {
     s.types = s.types.length ? s.types : DEFAULT_TYPES.map((name) => ({ id: newId(), name }));
     s.typesSeeded = true;
@@ -662,8 +664,7 @@ async function mainScreen(root) {
 
   async function reload() {
     d = await loadAll();
-    drawLog();
-    drawRoutines();
+    drawWorkouts();
     drawToday();
     if (!insightsView.hidden) drawInsights();
   }
@@ -673,6 +674,28 @@ async function mainScreen(root) {
   let editingWeek = false;
   let weekBusy = false;
   const plannedRoutine = (dayKey) => d.routines.find((r) => r.id === d.settings.weekPlan?.[dayKey]) || null;
+  // GYM-15: today's workout is the one I chose for today, else My week's plan for today.
+  let choosingToday = false;
+  const pickedToday = () => (d.settings.todayPick?.date === today() ? d.settings.todayPick : null);
+  function todaysRoutine() {
+    const pick = pickedToday();
+    if (pick) return d.routines.find((r) => r.id === pick.routineId) || null;
+    return plannedRoutine(dayKeyOf(today()));
+  }
+
+  function todayChooser(current) {
+    const mine = [...d.routines].sort((a, b) => a.name.localeCompare(b.name));
+    return el('div', { className: 'stack' }, [
+      el('p', { className: 'field__label', text: 'Which workout today?' }),
+      el('div', { className: 'pill-wrap', role: 'group', 'aria-label': 'Choose today\'s workout' }, [
+        ...mine.map((r) => button({
+          label: `💪 ${r.name}`, variant: current?.id === r.id ? 'primary' : 'secondary', onClick: () => doToday(r.id),
+        })),
+        button({ label: '😌 Nothing today', variant: current ? 'secondary' : 'primary', onClick: () => doToday('') }),
+      ]),
+      button({ label: 'Cancel', variant: 'ghost', block: true, onClick: () => { choosingToday = false; drawToday(); } }),
+    ]);
+  }
 
   function weekEditor() {
     const mine = [...d.routines].sort((a, b) => a.name.localeCompare(b.name));
@@ -683,7 +706,7 @@ async function mainScreen(root) {
         label: key === todayKey ? `${dayName} (today)` : dayName, type: 'select', value: current,
         options: [
           { value: '', label: '😌 Rest' },
-          ...mine.map((r) => ({ value: r.id, label: `📝 ${r.name}` })),
+          ...mine.map((r) => ({ value: r.id, label: `💪 ${r.name}` })),
           ...ROUTINES.filter((ready) => !mine.some((r) => r.name.toLowerCase() === ready.name.toLowerCase()))
             .map((ready) => ({ value: `ready:${ready.id}`, label: `✨ ${ready.name}` })),
         ],
@@ -692,7 +715,7 @@ async function mainScreen(root) {
       return [key, f];
     });
     const form = el('form', { className: 'stack', novalidate: true }, [
-      el('p', { className: 'progress-note', text: 'Pick a routine or Rest for each day. ✨ Ready-made ones are saved to your routines when you pick them.' }),
+      el('p', { className: 'progress-note', text: 'Pick one of your workouts or Rest for each day. ✨ Ready-made ones are saved to your workouts when you pick them.' }),
       el('div', { className: 'field-grid' }, selects.map(([, f]) => f)),
       el('div', { className: 'btn-row' }, [
         button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingWeek = false; drawToday(); } }),
@@ -817,7 +840,7 @@ async function mainScreen(root) {
     // Never save an empty strength or cardio entry: fill gaps with gentle defaults.
     if (kind === 'cardio') values.durationMin ??= 30;
     else { values.sets ??= 3; values.reps ??= 10; }
-    return { kind, values, source: last ? `Last time, ${shortDate(last.session.date)}` : 'From the routine' };
+    return { kind, values, source: last ? `Last time, ${shortDate(last.session.date)}` : 'From your workout' };
   }
 
   // Today's workout of this type (one per day per type), made if needed.
@@ -1005,7 +1028,7 @@ async function mainScreen(root) {
     const items = (routine.items || []).filter((i) => d.exerciseById.has(i.exerciseId));
     const doneCount = items.filter((i) => savedToday(i.exerciseId)).length;
     if (!items.length) {
-      return emptyState({ emoji: '📝', title: `${routine.name} has no exercises`, text: 'Add some to a workout and save it as a routine, or pick another routine in My week.' });
+      return emptyState({ emoji: '💪', title: `${routine.name} has no exercises`, text: 'Add some in 💪 My workouts, or choose another workout for today.' });
     }
     return el('div', { className: 'stack' }, [
       el('p', { className: 'muted', text: `🗓️ ${routine.name} · ${d.typeName(routine.typeId)} · ${doneCount} of ${items.length} done` }),
@@ -1255,20 +1278,30 @@ async function mainScreen(root) {
   }
 
   function drawToday() {
-    const todayKey = dayKeyOf(today());
-    const routine = plannedRoutine(todayKey);
+    const routine = todaysRoutine();
     const hasPlan = WEEK_DAYS.some(([key]) => plannedRoutine(key));
     let body;
-    if (routine) {
-      body = planBody(routine);
+    if (!d.routines.length) {
+      body = el('div', { className: 'stack' }, [
+        emptyState({ emoji: '💪', title: 'Make your first workout', text: 'Create your own workout in 💪 My workouts, with any exercises you like. Then pick it here.' }),
+        button({ label: 'New workout', icon: 'plus', variant: 'primary', block: true, onClick: () => { editingRoutineId = 'new'; drawWorkouts(); showTab('workouts'); } }),
+      ]);
+    } else if (choosingToday) {
+      body = todayChooser(routine);
+    } else if (routine) {
+      body = el('div', { className: 'stack' }, [
+        planBody(routine),
+        button({ label: 'Change today\'s workout', icon: 'edit', variant: 'ghost', block: true, onClick: () => { choosingToday = true; drawToday(); } }),
+      ]);
     } else {
       const last = lastWorkout();
       body = el('div', { className: 'stack' }, [
-        emptyState(hasPlan
-          ? { emoji: '😌', title: 'Rest day', text: 'Nothing planned today. Enjoy the rest, or repeat a workout below.' }
-          : { emoji: '🗓️', title: 'Plan your week', text: 'Set a routine for each day in 🗓️ My week, and today\'s one shows here.' }),
+        emptyState(pickedToday() || hasPlan
+          ? { emoji: '😌', title: 'Rest day', text: 'Nothing planned today. Enjoy the rest, or pick a workout below.' }
+          : { emoji: '💪', title: 'What are you doing today?', text: 'Pick one of your workouts. Or plan your week below, so each day picks itself.' }),
+        button({ label: 'Choose today\'s workout', icon: 'plus', variant: 'primary', block: true, onClick: () => { choosingToday = true; drawToday(); } }),
         last ? el('div', { className: 'stack' }, [
-          button({ label: '↻ Same as last time', variant: 'primary', block: true, onClick: () => repeatLast(last) }),
+          button({ label: '↻ Same as last time', variant: 'secondary', block: true, onClick: () => repeatLast(last) }),
           el('p', { className: 'progress-note', text: `${d.typeName(last.typeId)} · ${shortDate(last.date)} · ${plural(d.setsOf(last.id).length, 'exercise')}` }),
         ]) : null,
       ]);
@@ -1289,252 +1322,110 @@ async function mainScreen(root) {
     );
   }
 
-  // ---- Add a workout ----
-  const formBox = el('div', { className: 'stack' });
-  let fields;
-  function buildForm() {
-    fields = sessionFields(d);
-    const form = el('form', { className: 'stack', novalidate: true }, [
-      ...fields.elements,
-      el('div', { className: 'btn-row' }, [
-        button({ label: 'Cancel', variant: 'secondary', onClick: () => showAddForm(false) }),
-        button({ label: 'Save & add exercises', variant: 'primary', type: 'submit' }),
-      ]),
-    ]);
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const values = fields.read();
-      if (!values) return;
-      const session = await add('gymSessions', values);
-      toast({ message: `Saved ${d.typeName(values.typeId)} · ${formatDate(values.date)} ✨` });
-      navigate(`gym/session/${session.id}`);
-    });
-    formBox.replaceChildren(form);
-  }
-  const addCard = card({ title: 'Add a workout', module: 'gym', children: [formBox] });
-  const addButton = button({ label: 'Add workout', icon: 'plus', variant: 'primary', block: true, onClick: () => showAddForm(true) });
-  function showAddForm(open) {
-    if (open) buildForm();
-    addCard.hidden = !open;
-    addButton.hidden = open;
-    if (open) {
-      addCard.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      queueMicrotask(() => fields.date.input.focus());
-    }
+  // ---- 💪 My workouts (GYM-15; these are the saved routines from GYM-5) ----
+  // Saved as routines: { name, typeId, items: [{ exerciseId, sets, reps, weightKg, repsMin, repsMax, durationMin, distanceKm }] }.
+  const workoutsView = el('div', { className: 'stack' });
+  let editingRoutineId = null; // a workout's id, 'new' while making a new one, or null
+  let workoutsBusy = false;
+
+  // The kind a name already has (my exercise or a built-in one), or null for a brand-new name.
+  function kindOfName(text) {
+    const lower = text.toLowerCase();
+    const own = d.exercises.find((x) => x.name.toLowerCase() === lower);
+    if (own) return own.kind;
+    const builtin = BUILTIN_BY_NAME.get(lower);
+    if (!builtin) return null;
+    return d.exercises.find((x) => x.builtinId === builtin.id)?.kind ?? builtinKind(builtin);
   }
 
-  // ---- Quick start from a routine (GYM-5) ----
-  const quickStart = el('div');
-  function drawQuickStart() {
-    if (!d.routines.length) { quickStart.replaceChildren(); return; }
-    const routines = [...d.routines].sort((a, b) => a.name.localeCompare(b.name));
-    quickStart.replaceChildren(card({
-      title: '▶️ Start a routine',
-      children: [el('div', { className: 'pill-wrap', role: 'group', 'aria-label': 'Start a routine' },
-        routines.map((r) => button({ label: `▶ ${r.name}`, variant: 'secondary', onClick: () => startRoutine(d, r) })))],
-    }));
+  // My exercise for a typed name: mine, a built-in one (linked copy, GYM-9 rules), or a new one of this kind.
+  async function exerciseNamed(text, kind) {
+    const ex = (await exerciseFor(text)) || await add('gymExercises', { name: text, kind });
+    if (!d.exercises.some((x) => x.id === ex.id)) d.exercises.push(ex);
+    return ex;
   }
 
-  // ---- Sessions list ----
-  const sessionsBox = el('div', { className: 'stack' });
-  function drawSessions() {
-    if (!d.sessions.length) {
-      sessionsBox.replaceChildren(emptyState({ emoji: '🏋️', title: 'No workouts yet', text: 'Tap "+ Add workout" above to log your first one.' }));
-      return;
-    }
-    const rows = [...d.sessions].sort(newestFirst).map((s) => {
-      const sets = d.setsOf(s.id);
-      const records = sets.filter((x) => d.records.has(x.id)).length;
-      const subtitle = [
-        formatDate(s.date),
-        sets.length ? plural(sets.length, 'exercise') : 'No exercises yet',
-        s.durationMin ? `${formatNumber(s.durationMin)} min` : '',
-        s.note,
-      ].filter(Boolean).join(' · ');
-      const title = d.typeName(s.typeId);
-      return listItem({
-        title,
-        subtitle,
-        meta: records ? `🏆 ${records}` : '',
-        onClick: () => navigate(`gym/session/${s.id}`),
-        actions: [button({
-          icon: 'trash', variant: 'ghost', ariaLabel: `Delete ${title} on ${formatDate(s.date)}`,
-          onClick: () => deleteSession(d, s, reload),
-        })],
-      });
-    });
-    sessionsBox.replaceChildren(list(rows));
-  }
+  const WEIGHT_RULES = {
+    sets: { min: 1, max: 50, optional: true, example: 3 }, reps: { min: 1, max: 500, optional: true, example: 10 },
+    weightKg: { min: 0.1, max: 500, decimals: 1, optional: true, example: 40 },
+    repsMin: { min: 1, max: 500, optional: true, example: 8 }, repsMax: { min: 1, max: 500, optional: true, example: 12 },
+  };
+  const TIME_RULES = {
+    durationMin: { min: 1, max: 600, optional: true, example: 25 },
+    distanceKm: { min: 0.01, max: 500, decimals: 2, optional: true, example: '4.2' },
+  };
 
-  // ---- Workout types (GYM-1) ----
-  const typeUse = (id) => d.sessions.filter((s) => s.typeId === id).length
-    + d.routines.filter((r) => r.typeId === id).length;
-  const types = nameList({
-    items: () => d.settings.types,
-    singular: 'workout type', emoji: '🏷️', example: 'Swimming', canAdd: true,
-    usedText: 'Add one above.',
-    describe: (t) => {
-      const n = d.sessions.filter((s) => s.typeId === t.id).length;
-      return n ? plural(n, 'workout') : 'No workouts yet';
-    },
-    onRemoveCheck: (t) => {
-      if (typeUse(t.id)) return `${t.name} is still used by a workout or routine, so it can't be removed. You can rename it instead.`;
-      if (d.settings.types.length <= 1) return 'Keep at least one workout type. You can rename this one instead.';
-      return '';
-    },
-    onSave: async ({ op, item, name }) => {
-      const before = d.settings.types;
-      let next = before;
-      if (op === 'add') next = [...before, { id: newId(), name }];
-      if (op === 'rename') next = before.map((t) => (t.id === item.id ? { ...t, name } : t));
-      if (op === 'remove') next = before.filter((t) => t.id !== item.id);
-      await saveSettings('gym', { types: next });
-      await reload();
-      if (op === 'remove') {
-        const index = before.findIndex((t) => t.id === item.id);
-        toast({
-          message: `Removed ${item.name}`, actionLabel: 'Undo',
-          onAction: async () => {
-            const now = [...d.settings.types];
-            if (now.some((t) => t.id === item.id)) return;
-            now.splice(Math.min(index, now.length), 0, item);
-            await saveSettings('gym', { types: now });
-            await reload();
-          },
-        });
-      }
-    },
-  });
-
-  // ---- Exercise library (GYM-2; built-in list added in GYM-8) ----
-  const exerciseUse = (id) => d.sets.filter((s) => s.exerciseId === id).length;
-  const library = exerciseLibrary({
-    mine: () => d.exercises,
-    useCount: exerciseUse,
-    onRemoveCheck: (x) => {
-      if (exerciseUse(x.id)) return `${x.name} is in your workouts, so it can't be removed. You can rename it instead.`;
-      if (d.routines.some((r) => (r.items || []).some((i) => i.exerciseId === x.id))) return `${x.name} is in a routine, so it can't be removed. You can rename it instead.`;
-      return '';
-    },
-    onSave: async ({ op, item, name, muscle, equipment }) => {
-      if (op === 'rename') {
-        await update('gymExercises', item.id, { name, muscle, equipment });
-        await reload();
-      }
-      if (op === 'remove') {
-        const removed = await remove('gymExercises', item.id);
-        await reload();
-        if (removed) {
-          toast({
-            message: `Removed ${removed.name}`, actionLabel: 'Undo',
-            onAction: async () => { await restore('gymExercises', removed); await reload(); },
-          });
-        }
-      }
-    },
-  });
-
-  function drawLog() {
-    drawQuickStart();
-    drawSessions();
-    types.draw();
-    library.draw();
-  }
-
-  const logView = el('div', { className: 'stack' }, [
-    addButton,
-    addCard,
-    quickStart,
-    card({ title: 'Workouts', children: [sessionsBox] }),
-    card({
-      title: 'Workout types', module: 'gym',
-      children: [el('div', { className: 'stack' }, [
-        el('p', { className: 'progress-note', text: 'The kinds of workout you do. Renaming one updates all its workouts.' }),
-        types,
-      ])],
-    }),
-    card({
-      title: '📖 Exercise library',
-      children: [el('div', { className: 'stack' }, [
-        el('p', { className: 'progress-note', text: `${EXERCISES.length} built-in exercises plus your own. Each exercise has one name, so "last time" and records 🏆 find it. Renaming one of yours updates everywhere.` }),
-        library,
-      ])],
-    }),
-  ]);
-
-  // ---- Routines (GYM-5) ----
-  const routinesView = el('div', { className: 'stack' });
-  let editingRoutineId = null;
-
-  function routineEditor(routine) {
-    let items = (routine.items || []).map((i) => ({ ...i }));
-    const name = input({ label: 'Routine name', type: 'text', value: routine.name });
+  function workoutEditor(routine) {
+    const isNew = !routine.id;
+    // One row per exercise: the name I typed, its kind and its numbers. Names become exercises on Save.
+    const rows = (routine.items || []).map((i) => ({ ...i, name: d.exerciseName(i.exerciseId), kind: d.kindOf(i.exerciseId) }));
+    const name = input({ label: 'Workout name', type: 'text', value: routine.name ?? '', placeholder: 'e.g. Chest day' });
     name.input.addEventListener('input', () => name.setError(''));
+    const startType = d.settings.types.find((t) => t.id === routine.typeId)
+      || d.settings.types.find((t) => t.name.toLowerCase() === 'strength') || d.settings.types[0];
     const type = input({
       label: 'Type of workout', type: 'select',
-      options: d.settings.types.map((t) => ({ value: t.id, label: t.name })),
-      value: d.settings.types.some((t) => t.id === routine.typeId) ? routine.typeId : d.settings.types[0]?.id ?? '',
+      options: d.settings.types.map((t) => ({ value: t.id, label: t.name })), value: startType?.id ?? '',
     });
     const itemsBox = el('div', { className: 'stack' });
-    let itemFields = [];
+    let fields = [];
 
-    function drawItems() {
-      itemFields = items.map((item, i) => {
-        const kind = d.kindOf(item.exerciseId);
-        const boxes = kind === 'cardio'
-          ? { durationMin: numberBox('Min', item.durationMin), distanceKm: numberBox('Km', item.distanceKm, { decimal: true }) }
+    function drawRows() {
+      fields = rows.map((row, i) => {
+        const exName = input({ label: `Exercise ${i + 1}`, type: 'text', value: row.name });
+        exName.input.addEventListener('input', () => exName.setError(''));
+        const boxes = row.kind === 'cardio'
+          ? { durationMin: numberBox('Min', row.durationMin), distanceKm: numberBox('Km', row.distanceKm, { decimal: true }) }
           : {
-            sets: numberBox('Sets', item.sets), reps: numberBox('Reps', item.reps), weightKg: numberBox('Kg', item.weightKg, { decimal: true }),
-            repsMin: numberBox('Reps from', item.repsMin, { placeholder: 'e.g. 8' }),
-            repsMax: numberBox('Reps to', item.repsMax, { placeholder: 'e.g. 12' }),
+            sets: numberBox('Sets', row.sets), reps: numberBox('Reps', row.reps), weightKg: numberBox('Kg', row.weightKg, { decimal: true }),
+            repsMin: numberBox('Reps from', row.repsMin, { placeholder: 'e.g. 8' }),
+            repsMax: numberBox('Reps to', row.repsMax, { placeholder: 'e.g. 12' }),
           };
+        const label = row.name || `exercise ${i + 1}`;
         const move = (by) => {
           readInto();
-          [items[i], items[i + by]] = [items[i + by], items[i]];
-          drawItems();
+          [rows[i], rows[i + by]] = [rows[i + by], rows[i]];
+          drawRows();
         };
-        const up = button({ label: '↑', variant: 'ghost', ariaLabel: `Move ${d.exerciseName(item.exerciseId)} up`, disabled: i === 0, onClick: () => move(-1) });
-        const down = button({ label: '↓', variant: 'ghost', ariaLabel: `Move ${d.exerciseName(item.exerciseId)} down`, disabled: i === items.length - 1, onClick: () => move(1) });
+        const up = button({ label: '↑', variant: 'ghost', ariaLabel: `Move ${label} up`, disabled: i === 0, onClick: () => move(-1) });
+        const down = button({ label: '↓', variant: 'ghost', ariaLabel: `Move ${label} down`, disabled: i === rows.length - 1, onClick: () => move(1) });
         up.classList.add('menu-arrow');
         down.classList.add('menu-arrow');
-        const row = el('li', { className: 'list-item' }, [
+        // Buttons sit under the boxes (not beside them) so the boxes keep the full width on a phone.
+        const li = el('li', { className: 'list-item' }, [
           el('div', { className: 'list-item__main stack' }, [
-            el('div', { className: 'list-item__title', text: d.exerciseName(item.exerciseId) }),
+            exName,
+            el('p', { className: 'progress-note', text: row.kind === 'cardio' ? '⏱️ Time (minutes, km)' : '🏋️ Weights (sets × reps × kg)' }),
             el('div', { className: 'field-grid' }, Object.values(boxes)),
-          ]),
-          el('div', { className: 'list-item__actions' }, [
-            up, down,
-            button({
-              icon: 'trash', variant: 'ghost', ariaLabel: `Remove ${d.exerciseName(item.exerciseId)}`,
-              onClick: () => { readInto(); items.splice(i, 1); drawItems(); },
-            }),
+            el('div', { className: 'btn-row' }, [
+              up, down,
+              button({
+                icon: 'trash', variant: 'ghost', ariaLabel: `Remove ${label}`,
+                onClick: () => { readInto(); rows.splice(i, 1); drawRows(); },
+              }),
+            ]),
           ]),
         ]);
-        return { row, boxes, kind };
+        return { li, exName, boxes, kind: row.kind };
       });
-      itemsBox.replaceChildren(items.length
-        ? list(itemFields.map((f) => f.row))
-        : el('p', { className: 'muted', text: 'No exercises left. Save to keep the routine empty, or Cancel.' }));
+      itemsBox.replaceChildren(rows.length
+        ? list(fields.map((f) => f.li))
+        : el('p', { className: 'muted', text: 'No exercises yet. Add your first one below.' }));
     }
 
-    // Copies what's typed into `items` (keeps typing when rows move). Returns false if something is wrong.
+    // Copies what's typed into `rows` (keeps typing when rows move). Returns false if a number is wrong.
     function readInto() {
       let ok = true;
-      itemFields.forEach(({ boxes, kind }, i) => {
-        const rules = kind === 'cardio'
-          ? { durationMin: { min: 1, max: 600, optional: true, example: 25 }, distanceKm: { min: 0.01, max: 500, decimals: 2, optional: true, example: '4.2' } }
-          : {
-            sets: { min: 1, max: 50, optional: true, example: 3 }, reps: { min: 1, max: 500, optional: true, example: 10 },
-            weightKg: { min: 0.1, max: 500, decimals: 1, optional: true, example: 40 },
-            repsMin: { min: 1, max: 500, optional: true, example: 8 }, repsMax: { min: 1, max: 500, optional: true, example: 12 },
-          };
+      fields.forEach(({ exName, boxes, kind }, i) => {
+        rows[i].name = tidy(exName.input.value);
+        const rules = kind === 'cardio' ? TIME_RULES : WEIGHT_RULES;
         const read = {};
         for (const [key, field] of Object.entries(boxes)) {
           const r = readNumber(field, rules[key]);
           field.setError(r.error || '');
           read[key] = r;
           if (r.error) ok = false;
-          else items[i][key] = r.value;
+          else rows[i][key] = r.value;
         }
         // Rep range (GYM-14): both or neither, "from" no bigger than "to".
         if (kind !== 'cardio' && !read.repsMin.error && !read.repsMax.error) {
@@ -1549,31 +1440,110 @@ async function mainScreen(root) {
       return ok;
     }
 
-    drawItems();
+    // ---- add an exercise: any name I like, with optional 🔍 ideas ----
+    const newName = input({ label: 'New exercise', type: 'text', placeholder: 'e.g. Bench press, Morning walk' });
+    const kindPills = choicePills([['strength', '🏋️ Weights'], ['cardio', '⏱️ Time']], 'strength', () => {}, 'Weights or time');
+    const kindNote = el('p', { className: 'progress-note' });
+    function onNewName() {
+      newName.setError('');
+      const known = kindOfName(tidy(newName.input.value));
+      if (known) kindPills.set(known);
+      kindPills.setDisabled(Boolean(known));
+      kindNote.textContent = known ? 'You\'ve used this name before, so it keeps its "last time" numbers.' : '';
+    }
+    const picker = exercisePicker({
+      mine: () => d.exercises, getText: () => newName.input.value, label: '🔍 Ideas',
+      onPick: (picked) => { newName.input.value = picked; onNewName(); newName.input.focus(); },
+    });
+    newName.input.addEventListener('input', () => { onNewName(); picker.draw(); });
+    newName.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addRow(); } });
+    function addRow() {
+      const text = tidy(newName.input.value);
+      let error = '';
+      if (!text) error = 'Type the exercise, e.g. Squat';
+      else if (text.length > MAX_NAME) error = `Keep the name to ${MAX_NAME} letters or fewer.`;
+      else if (rows.some((r) => r.name.toLowerCase() === text.toLowerCase())) error = 'This one is already in the workout.';
+      newName.setError(error);
+      if (error) { newName.input.focus(); return; }
+      readInto();
+      const kind = kindOfName(text) ?? kindPills.value;
+      const lower = text.toLowerCase();
+      const shown = d.exercises.find((x) => x.name.toLowerCase() === lower)?.name ?? BUILTIN_BY_NAME.get(lower)?.name ?? text;
+      rows.push(kind === 'cardio'
+        ? { name: shown, kind, durationMin: 30, distanceKm: null }
+        : { name: shown, kind, sets: 3, reps: 10, weightKg: null, repsMin: null, repsMax: null });
+      newName.input.value = '';
+      onNewName();
+      drawRows();
+      newName.input.focus();
+    }
+
+    drawRows();
     const form = el('form', { className: 'stack', novalidate: true }, [
       name, type,
       el('p', { className: 'field__label', text: 'Exercises' }),
-      el('p', { className: 'progress-note', text: 'Reps from / to (optional, e.g. 8 to 12): when you do all sets at the top, ☀️ Today suggests a heavier weight.' }),
+      el('p', { className: 'progress-note', text: 'Name them anything you like. Reps from / to (optional, e.g. 8 to 12): when you do all sets at the top, ☀️ Today suggests a heavier weight.' }),
       itemsBox,
-      el('div', { className: 'btn-row' }, [
-        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingRoutineId = null; drawRoutines(); } }),
-        button({ label: 'Save', variant: 'primary', type: 'submit' }),
+      el('div', { className: 'stack' }, [
+        newName,
+        el('div', { className: 'field' }, [el('span', { className: 'field__label', text: 'Kind' }), kindPills, kindNote]),
+        button({ label: 'Add exercise', icon: 'plus', variant: 'secondary', block: true, onClick: addRow }),
+        picker.toggle,
+        picker.panel,
       ]),
-      button({ label: 'Delete routine', icon: 'trash', variant: 'danger', block: true, onClick: () => deleteRoutine(routine) }),
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingRoutineId = null; drawWorkouts(); } }),
+        button({ label: isNew ? 'Save workout' : 'Save', variant: 'primary', type: 'submit' }),
+      ]),
+      isNew ? null : button({ label: 'Delete workout', icon: 'trash', variant: 'danger', block: true, onClick: () => deleteRoutine(routine) }),
     ]);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (workoutsBusy) return;
       const text = tidy(name.input.value);
       let error = '';
-      if (!text) error = 'Type a name, e.g. Leg day';
+      if (!text) error = 'Type a name, e.g. Chest day';
       else if (text.length > MAX_NAME) error = `Keep the name to ${MAX_NAME} letters or fewer.`;
-      else if (d.routines.some((r) => r.id !== routine.id && r.name.toLowerCase() === text.toLowerCase())) error = 'You already have a routine with this name.';
+      else if (d.routines.some((r) => r.id !== routine.id && r.name.toLowerCase() === text.toLowerCase())) error = 'You already have a workout with this name.';
       name.setError(error);
-      if (!readInto() || error) return;
-      await update('gymRoutines', routine.id, { name: text, typeId: type.input.value, items });
-      editingRoutineId = null;
-      toast({ message: 'Routine updated ✨' });
-      await reload();
+      let ok = readInto() && !error;
+      const seen = new Set();
+      fields.forEach(({ exName }, i) => {
+        const r = rows[i];
+        let rowError = '';
+        if (!r.name) rowError = 'Type the exercise, e.g. Squat';
+        else if (r.name.length > MAX_NAME) rowError = `Keep the name to ${MAX_NAME} letters or fewer.`;
+        else if (seen.has(r.name.toLowerCase())) rowError = 'This one is already in the workout.';
+        else {
+          const known = kindOfName(r.name);
+          if (known && known !== r.kind) rowError = `“${r.name}” is already a ${known === 'cardio' ? 'time' : 'weights'} exercise. Try another name.`;
+        }
+        seen.add(r.name.toLowerCase());
+        if (rowError) { exName.setError(rowError); ok = false; }
+      });
+      if (!rows.length) { newName.setError('Add at least one exercise.'); ok = false; }
+      if (!ok) { form.querySelector('[aria-invalid="true"]')?.focus(); return; }
+      workoutsBusy = true;
+      try {
+        const items = [];
+        for (const r of rows) {
+          const ex = await exerciseNamed(r.name, r.kind);
+          const weights = r.kind !== 'cardio';
+          items.push({
+            exerciseId: ex.id,
+            sets: weights ? r.sets ?? null : null, reps: weights ? r.reps ?? null : null,
+            weightKg: weights ? r.weightKg ?? null : null,
+            repsMin: weights ? r.repsMin ?? null : null, repsMax: weights ? r.repsMax ?? null : null,
+            durationMin: weights ? null : r.durationMin ?? null, distanceKm: weights ? null : r.distanceKm ?? null,
+          });
+        }
+        const values = { name: text, typeId: type.input.value, items };
+        if (isNew) await add('gymRoutines', values);
+        else await update('gymRoutines', routine.id, values);
+        editingRoutineId = null;
+        await reload();
+        toast({ message: isNew ? `Saved “${text}” to my workouts 💪` : 'Workout updated ✨' });
+      } finally { workoutsBusy = false; }
     });
     queueMicrotask(() => name.input.focus());
     return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [form])]);
@@ -1585,94 +1555,98 @@ async function mainScreen(root) {
     await reload();
     if (!removed) return;
     toast({
-      message: `Deleted routine ${removed.name}`, actionLabel: 'Undo',
+      message: `Deleted ${removed.name}`, actionLabel: 'Undo',
       onAction: async () => { await restore('gymRoutines', removed); await reload(); },
     });
   }
 
-  // ---- Ready-made routines (GYM-10) ----
+  // "☀️ Do today": this workout shows on Today, for today only (overrides My week).
+  async function doToday(routineId) {
+    await saveSettings('gym', { todayPick: { date: today(), routineId } });
+    choosingToday = false;
+    await reload();
+    showTab('today');
+    const r = d.routines.find((x) => x.id === routineId);
+    toast({ message: r ? `${r.name} is on ☀️ Today 💪` : 'Nothing planned today 😌' });
+  }
+
+  // ---- ✨ Ready-made workouts as optional ideas (GYM-10) ----
   let openReadyId = null;
   let readyBusy = false;
   const readyItemText = ([id, a, b]) => `${BUILTIN_BY_ID.get(id)?.name ?? 'Exercise'} · ${b === undefined ? `${a} min`
     : `${a} × ${b}${READY_RANGES[b] ? ` (${READY_RANGES[b].join('–')} reps)` : ''}`}`;
 
-  async function startReady(ready) {
-    if (readyBusy) return;
-    readyBusy = true;
-    try {
-      const routine = await myRoutineFrom(d, ready);
-      d = await loadAll();
-      await startRoutine(d, routine);
-    } finally { readyBusy = false; }
+  // My copy of a ready-made workout (the one with the same name if I already have it).
+  async function readyToMine(ready) {
+    const existing = d.routines.find((r) => r.name.toLowerCase() === ready.name.toLowerCase());
+    if (existing) return { routine: existing, made: false };
+    return { routine: await add('gymRoutines', await myRoutineFrom(d, ready)), made: true };
   }
 
   async function saveReady(ready) {
     if (readyBusy) return;
-    if (d.routines.some((r) => r.name.toLowerCase() === ready.name.toLowerCase())) {
-      toast({ message: `You already have a routine called “${ready.name}”.` });
-      return;
-    }
     readyBusy = true;
     try {
-      await add('gymRoutines', await myRoutineFrom(d, ready));
+      const { made } = await readyToMine(ready);
+      if (!made) { toast({ message: `You already have a workout called “${ready.name}”.` }); return; }
       openReadyId = null;
       await reload();
-      toast({ message: `Saved “${ready.name}” to your routines ✨ Tap it above to change it.` });
+      toast({ message: `Saved “${ready.name}” to my workouts ✨ Tap it above to change it.` });
+    } finally { readyBusy = false; }
+  }
+
+  async function readyToday(ready) {
+    if (readyBusy) return;
+    readyBusy = true;
+    try {
+      const { routine } = await readyToMine(ready);
+      openReadyId = null;
+      await doToday(routine.id);
     } finally { readyBusy = false; }
   }
 
   function readyCard() {
     const rows = ROUTINES.map((ready) => {
       const subtitle = `${ready.group} · ${ready.type} · ${plural(ready.items.length, 'exercise')}`;
-      const start = button({ label: '▶ Start', variant: 'primary', ariaLabel: `Start ${ready.name}`, onClick: () => startReady(ready) });
       if (ready.id !== openReadyId) {
-        return listItem({
-          title: ready.name, subtitle,
-          onClick: () => { openReadyId = ready.id; drawRoutines(); },
-          actions: [start],
-        });
+        return listItem({ title: ready.name, subtitle, onClick: () => { openReadyId = ready.id; drawWorkouts(); } });
       }
       return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main stack' }, [
         el('div', { className: 'list-item__title', text: ready.name }),
         el('div', { className: 'list-item__subtitle', text: subtitle }),
         el('ol', { className: 'muted' }, ready.items.map((item) => el('li', { text: readyItemText(item) }))),
         el('div', { className: 'btn-row' }, [
-          button({ label: 'Close', variant: 'secondary', onClick: () => { openReadyId = null; drawRoutines(); } }),
-          button({ label: 'Save to my routines', variant: 'secondary', onClick: () => saveReady(ready) }),
+          button({ label: 'Close', variant: 'secondary', onClick: () => { openReadyId = null; drawWorkouts(); } }),
+          button({ label: 'Save to my workouts', variant: 'secondary', onClick: () => saveReady(ready) }),
         ]),
-        button({ label: '▶ Start now', variant: 'primary', block: true, onClick: () => startReady(ready) }),
+        button({ label: '☀️ Do today', variant: 'primary', block: true, onClick: () => readyToday(ready) }),
       ])]);
     });
-    return card({ title: '✨ Ready-made routines', children: [el('div', { className: 'stack' }, [
-      el('p', { className: 'progress-note', text: 'Starter plans with suggested numbers. Tap one to see it. "Start" makes today\'s workout; "Save to my routines" gives you your own copy to change.' }),
+    return card({ title: '✨ Ready-made ideas', children: [el('div', { className: 'stack' }, [
+      el('p', { className: 'progress-note', text: 'Only if you want them: starter workouts with suggested numbers. Save one to make it your own and change anything.' }),
       list(rows),
     ])] });
   }
 
-  function drawRoutines() {
-    const intro = el('p', { className: 'progress-note', text: 'Open a workout and tap "Save as routine" to make one, or save a ready-made one below. Then start it here in one tap.' });
-    if (!d.routines.length) {
-      routinesView.replaceChildren(card({ title: 'Routines', module: 'gym', children: [el('div', { className: 'stack' }, [
-        intro,
-        emptyState({ emoji: '📝', title: 'No routines yet', text: 'Save a workout you like as a routine to repeat it in one tap.' }),
-      ])] }), readyCard());
-      return;
-    }
-    const rows = [...d.routines].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
-      if (r.id === editingRoutineId) return routineEditor(r);
+  function drawWorkouts() {
+    const mine = [...d.routines].sort((a, b) => a.name.localeCompare(b.name));
+    const rows = mine.map((r) => {
+      if (r.id === editingRoutineId) return workoutEditor(r);
       const names = (r.items || []).map((i) => d.exerciseName(i.exerciseId));
       return listItem({
         title: r.name,
         subtitle: [d.typeName(r.typeId), plural(names.length, 'exercise'), names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '')]
           .filter(Boolean).join(' · '),
-        onClick: () => { editingRoutineId = r.id; drawRoutines(); },
-        actions: [button({ label: '▶ Start', variant: 'primary', ariaLabel: `Start ${r.name}`, onClick: () => startRoutine(d, r) })],
+        onClick: () => { editingRoutineId = r.id; drawWorkouts(); },
+        actions: [button({ label: '☀️ Today', variant: 'primary', ariaLabel: `Do ${r.name} today`, onClick: () => doToday(r.id) })],
       });
     });
-    routinesView.replaceChildren(card({ title: 'Routines', module: 'gym', children: [el('div', { className: 'stack' }, [
-      intro,
-      el('p', { className: 'muted', text: 'Tap a routine to change its name, type, numbers or order.' }),
-      list(rows),
+    const making = editingRoutineId === 'new';
+    if (making) rows.unshift(workoutEditor({ id: null, name: '', typeId: null, items: [] }));
+    workoutsView.replaceChildren(card({ title: '💪 My workouts', module: 'gym', children: [el('div', { className: 'stack' }, [
+      el('p', { className: 'progress-note', text: 'Make your own workouts with any exercise names you like. Tap one to change it, or "☀️ Today" to do it today.' }),
+      making ? null : button({ label: 'New workout', icon: 'plus', variant: 'primary', block: true, onClick: () => { editingRoutineId = 'new'; drawWorkouts(); } }),
+      rows.length ? list(rows) : emptyState({ emoji: '💪', title: 'No workouts yet', text: 'Tap "New workout" to make your first one.' }),
     ])] }), readyCard());
   }
 
@@ -1760,7 +1734,7 @@ async function mainScreen(root) {
   }
 
   // ---- Tabs ----
-  const tabs = [['today', '☀️ Today'], ['log', '📋 Log'], ['routines', '📝 Routines'], ['insights', '📊 Insights']].map(([key, label]) => {
+  const tabs = [['today', '☀️ Today'], ['workouts', '💪 My workouts'], ['insights', '📊 Insights']].map(([key, label]) => {
     const b = button({ label, variant: 'secondary', onClick: () => showTab(key) });
     b.dataset.tab = key;    return b;
   });
@@ -1772,21 +1746,18 @@ async function mainScreen(root) {
       b.setAttribute('aria-pressed', String(on));
     });
     todayView.hidden = key !== 'today';
-    logView.hidden = key !== 'log';
-    routinesView.hidden = key !== 'routines';
+    workoutsView.hidden = key !== 'workouts';
     insightsView.hidden = key !== 'insights';
     if (key === 'insights') drawInsights();
   }
 
-  showAddForm(false);
-  drawLog();
-  drawRoutines();
+  drawWorkouts();
   drawToday();
   showTab('today');
   root.append(el('div', { className: 'mod-gym stack' }, [
     // Tabs sized to their words, so they fit on one line on a 360px phone.
     el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Gym log view', style: 'grid-auto-columns: auto' }, tabs),
-    todayView, logView, routinesView, insightsView,
+    todayView, workoutsView, insightsView,
   ]));
 }
 
@@ -2103,19 +2074,19 @@ async function sessionScreen(root, sessionId) {
     const sets = d.setsOf(session.id);
     if (!sets.length) { routineBox.replaceChildren(); return; }
     if (!savingRoutine) {
-      routineBox.replaceChildren(button({ label: '📝 Save as routine', variant: 'secondary', block: true, onClick: () => { savingRoutine = true; drawRoutine(); } }));
+      routineBox.replaceChildren(button({ label: '💪 Save to my workouts', variant: 'secondary', block: true, onClick: () => { savingRoutine = true; drawRoutine(); } }));
       return;
     }
     let suggested = d.typeName(session.typeId);
     for (let n = 2; d.routines.some((r) => r.name.toLowerCase() === suggested.toLowerCase()); n++) suggested = `${d.typeName(session.typeId)} ${n}`;
-    const name = input({ label: 'Routine name', type: 'text', value: suggested, placeholder: 'e.g. Leg day' });
+    const name = input({ label: 'Workout name', type: 'text', value: suggested, placeholder: 'e.g. Leg day' });
     name.input.addEventListener('input', () => name.setError(''));
     const form = el('form', { className: 'stack', novalidate: true }, [
       el('p', { className: 'muted', text: `Saves these ${plural(sets.length, 'exercise')} with their numbers, so you can start them again in one tap.` }),
       name,
       el('div', { className: 'btn-row' }, [
         button({ label: 'Cancel', variant: 'secondary', onClick: () => { savingRoutine = false; drawRoutine(); } }),
-        button({ label: 'Save routine', variant: 'primary', type: 'submit' }),
+        button({ label: 'Save workout', variant: 'primary', type: 'submit' }),
       ]),
     ]);
     form.addEventListener('submit', async (e) => {
@@ -2124,7 +2095,7 @@ async function sessionScreen(root, sessionId) {
       let error = '';
       if (!text) error = 'Type a name, e.g. Leg day';
       else if (text.length > MAX_NAME) error = `Keep the name to ${MAX_NAME} letters or fewer.`;
-      else if (d.routines.some((r) => r.name.toLowerCase() === text.toLowerCase())) error = 'You already have a routine with this name.';
+      else if (d.routines.some((r) => r.name.toLowerCase() === text.toLowerCase())) error = 'You already have a workout with this name.';
       name.setError(error);
       if (error) return;
       const items = sets.map((s) => ({
@@ -2134,10 +2105,10 @@ async function sessionScreen(root, sessionId) {
       }));
       await add('gymRoutines', { name: text, typeId: session.typeId, items });
       savingRoutine = false;
-      toast({ message: `Saved routine “${text}” 📝 Start it from 🏋️ Gym log.` });
+      toast({ message: `Saved “${text}” to my workouts 💪` });
       await reload();
     });
-    routineBox.replaceChildren(card({ title: 'Save as routine', module: 'gym', children: [form] }));
+    routineBox.replaceChildren(card({ title: 'Save to my workouts', module: 'gym', children: [form] }));
     queueMicrotask(() => name.input.select());
   }
 

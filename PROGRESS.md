@@ -1935,3 +1935,31 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - "keep" lasts until I leave the Gym screen; the suggestion comes back next time until I tick.
 - Never-done weight exercises (no kg yet) show "+1 rep" until a weight is entered.
 - The phone gets this at the next "release".
+
+## GYM-15: 💪 My workouts, Log and Routines tabs removed (27 Nov 2026)
+**Built**
+- 🏋️ Gym log tabs are now ☀️ Today, 💪 My workouts, 📊 Insights. The 📋 Log tab (add a workout, past workouts list,
+  workout types, exercise library card, "Start a routine") and the 📝 Routines tab are gone.
+- 💪 My workouts: "New workout" and tap a workout to edit it: name, type, and its exercises. Each exercise is any name
+  I type (🔍 Ideas lists built-in names if I want them), as 🏋️ Weights (sets, reps, kg, optional reps from / to) or
+  ⏱️ Time (minutes, km). Add, rename, remove (🗑️), move ↑ ↓. A name I've used before keeps its kind and its
+  "last time" numbers. Delete workout has Undo. Each workout has "☀️ Today".
+- ✨ Ready-made ideas (the 6 starters) are an optional card under My workouts: view, "Save to my workouts", "☀️ Do today".
+- ☀️ Today: shows the workout I chose for today, else My week's plan for today. "Choose today's workout" /
+  "Change today's workout" lists my workouts and "😌 Nothing today". With no workouts yet: "Make your first workout".
+- "Save as routine" inside a workout is now "💪 Save to my workouts". Wording says "workout" instead of "routine".
+- Nothing deleted: past workouts still count for Insights, streak, records and "last time"; ✏️ on "Also done today"
+  still opens a workout.
+- Saved data: my workouts are the same saved routines (no change). New gym setting `todayPick` ({ date, routineId },
+  '' = nothing today); settings aren't synced to Sheets. No migration. Files: `gym/index.js`, SPEC.md.
+- Checked at 360px in light and dark mode on a test copy (wiped afterwards): first-workout start, new workout with my
+  own name + an idea (kind locked to Time), errors for no exercises / doubles / a name that's already the other kind,
+  ☀️ Today → checklist, change to Nothing today, rename + reorder + save, delete + Undo, ready-made "Do today",
+  no sideways scrolling, no errors.
+- Fixed while testing: exercise boxes were squashed by the ↑ ↓ 🗑️ buttons beside them (moved underneath).
+
+**Known issues**
+- No way any more to log a workout on a past date, add new workout types, or rename / remove exercises in a library
+  (the Log tab held these). Ask if any should come back.
+- Renaming an exercise inside a workout links that row to the new name; past entries keep the old name.
+- The phone gets this at the next "release".
