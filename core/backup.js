@@ -48,12 +48,15 @@ const WHAT = [
   ['loans', '📒 Lent & borrowed entries'],
   ['gymSessions', '🏋️ Workouts'], ['gymSets', '🏋️ Exercises done'],
   ['gymExercises', '🏋️ Exercises in library'], ['gymRoutines', '🏋️ Routines'],
+  ['findoutProfile', '⏳ Find Out profile'], ['findoutExpenses', '⏳ Recurring expenses'],
+  ['findoutScreen', '⏳ Screen time updates'],
 ];
 
 // Excel tab colour for each Sheet tab (the module's pastel).
 const TAB_FILL = {
   Water: 'water', Sleep: 'sleep', Weight: 'weight', Food: 'food', Expenses: 'money',
   Tasks: 'tasks', Reading: 'reading', 'Medical log': 'medical', 'Gym log': 'gym',
+  'Find Out - Profile': 'findout', 'Find Out - Expenses': 'findout', 'Find Out - Screen time': 'findout',
 };
 
 function sizeText(bytes) {

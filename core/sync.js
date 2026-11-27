@@ -38,6 +38,9 @@ const TABS = {
   gymSets: ['Gym log', 'Exercise'],                  // GYM-2
   gymExercises: ['Gym log', 'Exercise library'],     // GYM-2
   gymRoutines: ['Gym log', 'Routine'],               // GYM-5
+  findoutProfile: ['Find Out - Profile'],            // FO-1
+  findoutExpenses: ['Find Out - Expenses'],          // FO-1
+  findoutScreen: ['Find Out - Screen time'],         // FO-1
 };
 
 // Fields that point at another entry: shown in the Sheet by that entry's name.
@@ -56,7 +59,45 @@ const STORE_FIELDS = {
   gymSessions: { typeId: ['Type of workout', 'gymTypes'] },
   gymExercises: { name: ['Exercise'], builtinId: null }, // GYM-9: the built-in link stays out of the Sheet
   gymRoutines: { typeId: ['Type of workout', 'gymTypes'], name: ['Routine name'], items: ['Routine items'] },
+  // ⏳ Find Out (FO-1). Hours and apps get their own columns in toRow(); null = left out of the Sheet.
+  findoutProfile: {
+    birthDate: ['Date of birth'], expectAge: ['Expect to live to (age)'], hours: null,
+    salaryPaise: ['Monthly salary (₹)'], workDaysPerWeek: ['Work days per week'],
+    offDaysPerYear: ['Holidays + leave per year'], workHoursPerDay: ['Work hours per day'],
+  },
+  findoutExpenses: {
+    name: ['Expense'], categoryId: ['Category', 'categories'], frequency: null, customEvery: ['Custom: every'], customUnit: ['Custom: unit'],
+    addToMoney: ['Add to Money'], firstDue: ['First due date'], postedUntil: ['In Money up to'],
+  },
+  findoutScreen: { totalMin: null, apps: null },
+  expenses: { findoutExpenseId: null, source: null }, // FO-6: the note already says "⏳ <name>"
 };
+
+// FO-1: Find Out values that need their own columns.
+const HOUR_COLUMNS = [['sleep', 'Sleep'], ['ready', 'Getting ready'], ['travel', 'Travel'], ['chores', 'Chores'],
+  ['cooking', 'Cooking / eating'], ['work', 'Work']];
+const TAG_WORDS = { productive: 'Productive', doomscrolling: 'Doomscrolling', mixed: 'Mixed' };
+const hoursFromMin = (m) => (Number.isFinite(Number(m)) && m !== null && m !== '' ? Math.round((Number(m) / 60) * 100) / 100 : '');
+function findoutColumns(storeName, record) {
+  if (storeName === 'findoutProfile') {
+    const h = record.hours || {};
+    return HOUR_COLUMNS.map(([k, name]) => [`${name} (h/day)`, h[k] === null || h[k] === undefined || h[k] === '' ? '' : Number(h[k])]);
+  }
+  if (storeName === 'findoutScreen') {
+    const cols = [['Total screen time (h/day)', hoursFromMin(record.totalMin)]];
+    const apps = Array.isArray(record.apps) ? record.apps : [];
+    for (let i = 0; i < 5; i++) {
+      const a = apps[i] || {};
+      cols.push([`App ${i + 1}`, a.name || ''], [`App ${i + 1} (h/day)`, a.name ? hoursFromMin(a.minutes) : ''],
+        [`App ${i + 1} tag`, a.name ? TAG_WORDS[a.tag] || '' : '']);
+    }
+    return cols;
+  }
+  if (storeName === 'findoutExpenses') {
+    return [['Frequency', { monthly: 'Monthly', quarterly: 'Every 3 months', yearly: 'Yearly', custom: 'Custom' }[record.frequency] || '']];
+  }
+  return [];
+}
 
 // Column names that the automatic naming would get wrong.
 const LABELS = {
@@ -150,6 +191,7 @@ function toRow(storeName, record, names) {
     }
     row.push([label(field), cellValue(field, value, names)]);
   }
+  row.push(...findoutColumns(storeName, record));
   row.push(['ID', record.id], ['Created', cellValue('createdAt', record.createdAt, names)],
     ['Updated', cellValue('updatedAt', record.updatedAt, names)]);
   return row;

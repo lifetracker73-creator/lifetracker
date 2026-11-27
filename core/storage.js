@@ -33,6 +33,9 @@ export const STORES = {
   gymSets:     { dateField: null },   // GYM-2: one exercise done inside a session
   gymExercises: { dateField: null },  // GYM-2: exercise library
   gymRoutines: { dateField: null },   // GYM-5: saved routines
+  findoutProfile:  { dateField: null },   // FO-1: ⏳ Find Out profile (one record: Part A + Part B)
+  findoutExpenses: { dateField: null },   // FO-1: ⏳ recurring expenses (Part B)
+  findoutScreen:   { dateField: 'date' }, // FO-1: ⏳ screen time updates (Part C)
 };
 
 // FO-0 (27 Nov 2026): 🔄 Refills was removed. Its two drawers stay on the phone untouched (nothing is
@@ -62,7 +65,8 @@ const migrations = [
   (db) => {
     const v1 = { ...STORES, markers: { dateField: null }, reports: { dateField: 'date' } };
     // Drawers added by later versions are made by their own step below (on a new phone too).
-    for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines']) {
+    for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines',
+      'findoutProfile', 'findoutExpenses', 'findoutScreen']) {
       delete v1[later];
     }
     for (const [name, { dateField }] of Object.entries(v1)) {
@@ -135,6 +139,13 @@ const migrations = [
       if (ARCHIVED.includes(c.value.store)) c.delete();
       c.continue();
     };
+  },
+  // Version 9 (FO-1, 27 Nov 2026): add drawers for ⏳ Find Out (profile, recurring expenses, screen time).
+  // Existing data is not touched.
+  (db) => {
+    db.createObjectStore('findoutProfile', { keyPath: 'id' });
+    db.createObjectStore('findoutExpenses', { keyPath: 'id' });
+    db.createObjectStore('findoutScreen', { keyPath: 'id' }).createIndex('date', 'date');
   },
 ];
 

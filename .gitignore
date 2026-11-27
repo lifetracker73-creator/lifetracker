@@ -42,6 +42,8 @@
 !/medical/*.css
 !/gym/*.js
 !/gym/*.css
+!/findout/*.js
+!/findout/*.css
 
 # 3) Never upload these, even if they match an allowed rule above
 PRIVATE.md

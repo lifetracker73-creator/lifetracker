@@ -4,7 +4,7 @@
 // RULE: every time a file is added, add it to FILES below AND bump CACHE_VERSION.
 // Bumping the version makes phones fetch the new files and throw away the old copy.
 
-const CACHE_VERSION = 29;
+const CACHE_VERSION = 30;
 const CACHE_NAME = `lifetracker-v${CACHE_VERSION}`;
 
 // Laptop testing address (not the live link). Phones and the live link keep using saved copies first.
@@ -34,6 +34,7 @@ const FILES = [
   './core/buddy.js',
   './core/welcome.js',
   './core/philosophy.js',
+  './core/findout.js',
   './core/vendor/chart.umd.min.js',
   './core/fonts/Nunito-Variable.ttf',
   './core/fonts/Quicksand-Variable.ttf',
@@ -55,6 +56,7 @@ const FILES = [
   './medical/index.js',
   './gym/index.js',
   './gym/library.js',
+  './findout/index.js',
 
   // icons
   './icons/icon-192.png',

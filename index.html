@@ -397,6 +397,11 @@
     import('./tasks/index.js')
       .then(({ startReminders }) => startReminders())
       .catch((err) => console.error(err));
+
+    // ⏳ Find Out (FO-6, FO-7): due recurring expenses go into 💸 Money; weekly screen time nudge.
+    import('./core/findout.js')
+      .then(({ startFindOut }) => startFindOut())
+      .catch((err) => console.error(err));
   </script>
 </body>
 </html>

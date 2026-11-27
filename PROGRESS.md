@@ -1993,3 +1993,23 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - The old notes still start with "🔄 Refill: …" (kept as they were, so you know where they came from).
 - The phone gets this at the next "release". Make the archive on the phone after that release (the button stays).
+
+## FO-1: ⏳ Find Out screen, data and settings (27 Nov 2026)
+**Built**
+- New ⏳ Find Out section ("#/findout") in soft teal, in the Customise menu, More panel, Home tiles and Quick add,
+  with a buddy line. Tabs: 🗓️ Life, 💰 Time = ₹, 📱 Screen, ⚙️ Settings (the first three are filled by FO-2 … FO-9).
+- ⚙️ Settings: date of birth, age I expect to live to, optional hours a day for sleep, getting ready, travel, chores,
+  cooking & eating and work (sleep pre-filled from the 😴 Sleep log's 30-day average; a button fills work from the
+  work hours); monthly salary, working days a week, holidays + leave a year, working hours a day; "Hide the life
+  countdown"; weekly screen time reminder and its day. Friendly checks (hours over 24, an age already behind you,
+  no working days left).
+- Saved data: storage migration version 9 adds three drawers: `findoutProfile` (one record), `findoutExpenses`,
+  `findoutScreen`. Choices are in "findout" settings (not synced). Existing data untouched.
+- Google Sheet tabs "Find Out - Profile", "Find Out - Expenses", "Find Out - Screen time" (hours and apps get their
+  own columns) and the same 3 Excel sheets. **Paste the new Code.gs into Google once** (until then sync shows a problem).
+- New shared maths file `core/findout.js` (used by Find Out, Home and the app start). Cache version 30.
+- Checked at 360px on a test copy with fake numbers: save both forms, Sheet/Excel rows, outbox, menu entry, no errors.
+
+**Known issues**
+- Your salary and birth date are saved on the phone, in backups and in your own Google Sheet (never in the app code).
+- The phone gets this at the next "release".
