@@ -5,6 +5,7 @@ import { list, listByDate, listByDateRange, getSettings } from './storage.js';
 import { today, formatTime, sleepMinutes, formatDuration, addDays, daysBetween, dateRange, monthStart, currentHour, weekStart } from './dates.js';
 import { barChart } from './charts.js';
 import { formatMl, formatMoney, formatNumber, formatG, formatKg } from './format.js';
+import * as fo from './findout.js';
 
 const WATER_DEFAULTS = { dailyGoalMl: 2500 };
 const FOOD_DEFAULT_TARGETS = { kcal: 2000, proteinG: 60 };
@@ -120,7 +121,38 @@ async function gym(day) {
   });
 }
 
-const BUILDERS = { water, sleep, food, money, tasks, gym };
+// FO-10: ⏳ Find Out: weeks ahead (unless hidden), truly free time, fixed costs or screen time.
+async function findoutSummary(day) {
+  const [profile, settings, expenses, screens] = await Promise.all([
+    fo.loadProfile(), fo.loadSettings(), list('findoutExpenses'), fo.screenUpdates(),
+  ]);
+  const life = settings.hideCountdown ? null : fo.lifeWeeks(profile, day);
+  const share = profile ? fo.activityShare(profile) : null;
+  const hourly = fo.hourlyPaise(profile);
+  const perMonth = expenses.reduce((s, e) => s + fo.monthlyPaise(e), 0);
+  const workDays = hourly && perMonth && Number(profile.workHoursPerDay) > 0 ? perMonth / (hourly * Number(profile.workHoursPerDay)) : null;
+  const latest = screens.length ? screens[screens.length - 1] : null;
+  const screenMin = latest ? fo.screenSplit(latest).total : null;
+  const lastDate = latest ? latest.date : '';
+  return { life, share, workDays, perMonth, screenMin, reminder: fo.reminderDue({ ...settings, lastNudged: '' }, lastDate, day) };
+}
+
+async function findout(day) {
+  const s = await findoutSummary(day);
+  const lines = [];
+  if (s.share && s.share.rows.length && !s.share.over) lines.push(`✨ ${formatNumber(s.share.freeHours, 1)} h truly free a day`);
+  if (s.workDays != null) lines.push(`Fixed costs: ${formatNumber(s.workDays, 1)} work days a month`);
+  else if (s.perMonth) lines.push(`Fixed costs: ${formatMoney(Math.round(s.perMonth / 100) * 100)} a month`);
+  if (s.screenMin != null) lines.push(`📱 ${formatNumber(s.screenMin / 60, 1)} h a day on screens`);
+  if (s.reminder) lines.unshift('📱 Time to update your screen time');
+  if (s.life) {
+    return todayCard('findout', { main: `${formatNumber(s.life.ahead)} weeks ahead of you ✨`, sub: lines[0] || 'Make this week a good one 🌱' });
+  }
+  if (lines.length) return todayCard('findout', { main: lines[0], sub: lines[1] || '' });
+  return todayCard('findout', { main: 'Find out where your time goes', sub: 'Tap to add your numbers ⏳', empty: true });
+}
+
+const BUILDERS = { water, sleep, food, money, tasks, gym, findout };
 
 /**
  * The "📅 Today" section: one card per module (water, sleep, food, money, tasks),
@@ -361,6 +393,12 @@ const TILE_STATS = {
     const n = (await listByDateRange('gymSessions', weekStart(day), day)).length;
     return n ? `${n} workout${n === 1 ? '' : 's'} this week` : '';
   },
+  async findout(day) {
+    const s = await findoutSummary(day);
+    if (s.life) return `${formatNumber(s.life.ahead)} weeks ahead`;
+    if (s.screenMin != null) return `${formatNumber(s.screenMin / 60, 1)} h screens a day`;
+    return s.workDays != null ? `${formatNumber(s.workDays, 1)} work days of costs` : '';
+  },
 };
 
 /** Adds a live number under each module name on the home tiles. */
@@ -382,7 +420,7 @@ export function fillTileStats(grid) {
 export function quickAdd(order) {
   const ADD_LABEL = {
     water: 'water', sleep: 'sleep', weight: 'weight', food: 'food',
-    money: 'expense', tasks: 'task', reading: 'book', medical: 'visit', gym: 'workout',
+    money: 'expense', tasks: 'task', reading: 'book', medical: 'visit', gym: 'workout', findout: 'Find Out numbers',
   };
   const sheet = el('dialog', { className: 'sheet', 'aria-labelledby': 'quick-add-title' });
   const close = () => sheet.close();

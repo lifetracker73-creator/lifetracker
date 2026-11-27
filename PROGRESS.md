@@ -2077,3 +2077,18 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Screen time usually overlaps work or travel, so the average day can add up to more than 24 h; it then says so.
 - The reminder can't fire while the app is fully closed (same as Tasks reminders).
+
+## FO-10: ⏳ Find Out on Home (27 Nov 2026)
+**Built**
+- 📅 Today card: "2,249 weeks ahead of you ✨" with "✨ 3 h truly free a day" (or the fixed-costs / screen time line).
+  With the countdown hidden: truly free time and "Fixed costs: 0.8 work days a month". Before anything is filled in:
+  "Find out where your time goes · Tap to add your numbers ⏳". When the weekly screen time update is due, the card says
+  "📱 Time to update your screen time".
+- Home tile number: weeks ahead, or screen hours a day, or work days of fixed costs. Quick add: "Add Find Out numbers".
+- File: `core/home.js` (uses `core/findout.js`; nothing new saved).
+- Checked at 360px in light and dark mode on a test copy (wiped afterwards): card, tile, hidden countdown, Quick add,
+  no sideways scrolling, no errors.
+
+**Known issues**
+- The phone gets FO-0 … FO-10 at the next "release". After it: paste the new Code.gs into Google once, then open
+  Settings → 💾 Backup → "📦 Download Refills archive" on the phone and keep the file safe.
