@@ -15,7 +15,7 @@ import { formatNumber } from '../core/format.js';
 import { barChart } from '../core/charts.js';
 import { navigate } from '../core/router.js';
 import { celebrate } from '../core/buddy.js';
-import { EXERCISES, MUSCLES, EQUIPMENT, TYPES } from './library.js';
+import { EXERCISES, MUSCLES, EQUIPMENT, TYPES, ROUTINES } from './library.js';
 
 const DEFAULT_TYPES = ['Strength', 'Cardio', 'Yoga', 'Sports', 'Other'];
 const DEFAULT_GOAL = 3;
@@ -361,6 +361,41 @@ const LIBRARY_PAGE = 25;
 
 // Yoga, sport and cardio are logged with minutes; strength with sets / reps / kg (GYM-9).
 const builtinKind = (b) => (b.type === 'strength' ? 'strength' : 'cardio');
+
+// My exercise for a built-in one: the linked copy, else mine with the same name (linked now),
+// else a new linked copy. `own` is my exercise list; a new copy is added to it.
+async function myCopyOf(own, builtin) {
+  const linked = own.find((x) => x.builtinId === builtin.id);
+  if (linked) return linked;
+  const same = own.find((x) => x.name.toLowerCase() === builtin.name.toLowerCase());
+  if (same) {
+    await update('gymExercises', same.id, { builtinId: builtin.id });
+    same.builtinId = builtin.id;
+    return same;
+  }
+  const copy = await add('gymExercises', {
+    name: builtin.name, kind: builtinKind(builtin), builtinId: builtin.id,
+    muscle: builtin.muscle, equipment: builtin.equipment,
+  });
+  own.push(copy);
+  return copy;
+}
+
+// A ready-made routine as my own routine: { name, typeId, items } with linked exercise copies (GYM-10).
+async function myRoutineFrom(d, ready) {
+  const type = d.settings.types.find((t) => t.name.toLowerCase() === ready.type.toLowerCase()) || d.settings.types[0];
+  const own = [...d.exercises];
+  const items = [];
+  for (const [builtinId, a, b] of ready.items) {
+    const builtin = BUILTIN_BY_ID.get(builtinId);
+    if (!builtin) continue;
+    const mine = await myCopyOf(own, builtin);
+    items.push(b === undefined
+      ? { exerciseId: mine.id, sets: null, reps: null, weightKg: null, durationMin: a, distanceKm: null }
+      : { exerciseId: mine.id, sets: a, reps: b, weightKg: null, durationMin: null, distanceKm: null });
+  }
+  return { name: ready.name, typeId: type?.id, items };
+}
 
 // One row per exercise. A built-in one is hidden when I already have it (linked or same name).
 function libraryEntries(own) {
@@ -904,13 +939,71 @@ async function mainScreen(root) {
     });
   }
 
+  // ---- Ready-made routines (GYM-10) ----
+  let openReadyId = null;
+  let readyBusy = false;
+  const readyItemText = ([id, a, b]) => `${BUILTIN_BY_ID.get(id)?.name ?? 'Exercise'} · ${b === undefined ? `${a} min` : `${a} × ${b}`}`;
+
+  async function startReady(ready) {
+    if (readyBusy) return;
+    readyBusy = true;
+    try {
+      const routine = await myRoutineFrom(d, ready);
+      d = await loadAll();
+      await startRoutine(d, routine);
+    } finally { readyBusy = false; }
+  }
+
+  async function saveReady(ready) {
+    if (readyBusy) return;
+    if (d.routines.some((r) => r.name.toLowerCase() === ready.name.toLowerCase())) {
+      toast({ message: `You already have a routine called “${ready.name}”.` });
+      return;
+    }
+    readyBusy = true;
+    try {
+      await add('gymRoutines', await myRoutineFrom(d, ready));
+      openReadyId = null;
+      await reload();
+      toast({ message: `Saved “${ready.name}” to your routines ✨ Tap it above to change it.` });
+    } finally { readyBusy = false; }
+  }
+
+  function readyCard() {
+    const rows = ROUTINES.map((ready) => {
+      const subtitle = `${ready.group} · ${ready.type} · ${plural(ready.items.length, 'exercise')}`;
+      const start = button({ label: '▶ Start', variant: 'primary', ariaLabel: `Start ${ready.name}`, onClick: () => startReady(ready) });
+      if (ready.id !== openReadyId) {
+        return listItem({
+          title: ready.name, subtitle,
+          onClick: () => { openReadyId = ready.id; drawRoutines(); },
+          actions: [start],
+        });
+      }
+      return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main stack' }, [
+        el('div', { className: 'list-item__title', text: ready.name }),
+        el('div', { className: 'list-item__subtitle', text: subtitle }),
+        el('ol', { className: 'muted' }, ready.items.map((item) => el('li', { text: readyItemText(item) }))),
+        el('div', { className: 'btn-row' }, [
+          button({ label: 'Close', variant: 'secondary', onClick: () => { openReadyId = null; drawRoutines(); } }),
+          button({ label: 'Save to my routines', variant: 'secondary', onClick: () => saveReady(ready) }),
+        ]),
+        button({ label: '▶ Start now', variant: 'primary', block: true, onClick: () => startReady(ready) }),
+      ])]);
+    });
+    return card({ title: '✨ Ready-made routines', children: [el('div', { className: 'stack' }, [
+      el('p', { className: 'progress-note', text: 'Starter plans with suggested numbers. Tap one to see it. "Start" makes today\'s workout; "Save to my routines" gives you your own copy to change.' }),
+      list(rows),
+    ])] });
+  }
+
   function drawRoutines() {
-    const intro = el('p', { className: 'progress-note', text: 'Open a workout and tap "Save as routine" to make one. Then start it here in one tap.' });
+    const intro = el('p', { className: 'progress-note', text: 'Open a workout and tap "Save as routine" to make one, or save a ready-made one below. Then start it here in one tap.' });
     if (!d.routines.length) {
       routinesView.replaceChildren(card({ title: 'Routines', module: 'gym', children: [el('div', { className: 'stack' }, [
         intro,
         emptyState({ emoji: '📝', title: 'No routines yet', text: 'Save a workout you like as a routine to repeat it in one tap.' }),
-      ])] }));
+      ])] }), readyCard());
       return;
     }
     const rows = [...d.routines].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
@@ -928,7 +1021,7 @@ async function mainScreen(root) {
       intro,
       el('p', { className: 'muted', text: 'Tap a routine to change its name, type, numbers or order.' }),
       list(rows),
-    ])] }));
+    ])] }), readyCard());
   }
 
   // ---- Insights (GYM-6) ----
@@ -1241,10 +1334,7 @@ async function sessionScreen(root, sessionId) {
       let exercise = found;
       if (builtin) {
         // First use of a built-in exercise: save my own linked copy.
-        exercise = await add('gymExercises', {
-          name: builtin.name, kind: builtinKind(builtin), builtinId: builtin.id,
-          muscle: builtin.muscle, equipment: builtin.equipment,
-        });
+        exercise = await myCopyOf([...d.exercises], builtin);
       } else if (!exercise) {
         exercise = await add('gymExercises', { name: text, kind: k });
       } else if (!exercise.builtinId && BUILTIN_BY_NAME.has(exercise.name.toLowerCase())) {

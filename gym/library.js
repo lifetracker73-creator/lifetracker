@@ -209,4 +209,51 @@ const ROWS = [
   ['bx-kho-kho', 'Kho-kho', 'full', 'none', 'sport'],
 ];
 
+// Ready-made routines (GYM-10). `type` is the workout type name. Items: [exercise id, sets, reps] for strength,
+// [exercise id, minutes] for cardio / yoga / sport. Suggested numbers only; change them to suit you.
+export const ROUTINES = [
+  {
+    id: 'br-beginner-full-body', name: 'Beginner full-body', group: 'Beginner', type: 'Strength',
+    items: [
+      ['bx-goblet-squat', 3, 10], ['bx-db-bench-press', 3, 10], ['bx-lat-pulldown', 3, 10],
+      ['bx-db-shoulder-press', 3, 10], ['bx-db-romanian-deadlift', 3, 10], ['bx-dead-bug', 3, 10],
+    ],
+  },
+  {
+    id: 'br-push', name: 'Push day', group: 'Push / Pull / Legs', type: 'Strength',
+    items: [
+      ['bx-bench-press', 4, 8], ['bx-incline-db-press', 3, 10], ['bx-overhead-press', 3, 8],
+      ['bx-lateral-raise', 3, 12], ['bx-tricep-pushdown', 3, 12], ['bx-cable-overhead-extension', 3, 12],
+    ],
+  },
+  {
+    id: 'br-pull', name: 'Pull day', group: 'Push / Pull / Legs', type: 'Strength',
+    items: [
+      ['bx-deadlift', 3, 5], ['bx-lat-pulldown', 3, 10], ['bx-barbell-row', 3, 8],
+      ['bx-seated-cable-row', 3, 10], ['bx-face-pull', 3, 15], ['bx-barbell-curl', 3, 10], ['bx-hammer-curl', 3, 12],
+    ],
+  },
+  {
+    id: 'br-legs', name: 'Legs day', group: 'Push / Pull / Legs', type: 'Strength',
+    items: [
+      ['bx-back-squat', 4, 8], ['bx-romanian-deadlift', 3, 10], ['bx-leg-press', 3, 12],
+      ['bx-lying-leg-curl', 3, 12], ['bx-walking-lunge', 3, 12], ['bx-standing-calf-raise', 4, 15],
+    ],
+  },
+  {
+    id: 'br-home', name: 'Home workout (no equipment)', group: 'Home', type: 'Strength',
+    items: [
+      ['bx-jumping-jacks', 5], ['bx-bodyweight-squat', 3, 15], ['bx-push-up', 3, 10], ['bx-glute-bridge', 3, 15],
+      ['bx-walking-lunge', 3, 12], ['bx-superman', 3, 12], ['bx-bicycle-crunch', 3, 20], ['bx-mountain-climber', 3],
+    ],
+  },
+  {
+    id: 'br-yoga-flow', name: 'Yoga flow', group: 'Yoga', type: 'Yoga',
+    items: [
+      ['bx-surya-namaskar', 10], ['bx-tadasana', 2], ['bx-vrikshasana', 2], ['bx-trikonasana', 3],
+      ['bx-virabhadrasana', 3], ['bx-bhujangasana', 2], ['bx-balasana', 2], ['bx-anulom-vilom', 5], ['bx-shavasana', 5],
+    ],
+  },
+];
+
 export const EXERCISES = ROWS.map(([id, name, muscle, equipment, type]) => ({ id, name, muscle, equipment, type }));

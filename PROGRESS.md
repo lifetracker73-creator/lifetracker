@@ -1810,3 +1810,23 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Tapping a built-in exercise in the 📖 Exercise library card (on the Log tab) still does nothing; pick it in a workout.
 - The phone gets this at the next "release".
+
+## GYM-10: Ready-made routines (27 Nov 2026)
+**Built**
+- `gym/library.js` now also has 6 ready-made routines with suggested numbers: Beginner full-body, Push day, Pull day,
+  Legs day (Push / Pull / Legs), Home workout (no equipment) and Yoga flow (minutes per pose).
+- 🏋️ Gym → 📝 Routines: new "✨ Ready-made routines" card under my routines. Each row shows its group, workout type and
+  number of exercises, with "▶ Start". Tap a row to see every exercise with its numbers, "Save to my routines",
+  "▶ Start now" or "Close".
+- "▶ Start" makes today's workout with everything filled in (like starting my own routine). "Save to my routines"
+  saves my own copy to change freely; saving the same one twice says it's already there.
+- Exercises used get my own linked copies in the 📖 Exercise library (or reuse mine with the same name), so no doubles.
+- Workout type is picked by name (Strength / Yoga); if I've renamed or removed it, my first workout type is used.
+- No change to how data is saved. Files: `gym/library.js`, `gym/index.js`. No new files.
+- Checked at 375px in dark mode on a test copy (removed afterwards, waiting Sync list back to 0): open details, save,
+  save again, start Yoga flow (9 poses, minutes), existing "Push-up" reused, no sideways scrolling, no errors.
+
+**Known issues**
+- Starting a ready-made routine adds its exercises to my 📖 Exercise library even if I then delete the workout
+  (unused ones can be removed there).
+- The phone gets GYM-8, 9 and 10 at the next "release".
