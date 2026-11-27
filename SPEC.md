@@ -436,6 +436,71 @@ Names and categories only: no descriptions, instructions or images copied from a
 
 ---
 
+## GYM QUICK LOG: log a day in 20–30 seconds (added 27 Nov 2026, approved from the mock-up)
+Goal: a normal gym day takes 1–6 taps instead of ~40. Gym log opens on a new "☀️ Today" tab; the existing
+Log, Routines and Insights tabs stay as they are, one tap away. Build after GYM-10, before FOOD LIBRARY.
+
+**☀️ Today tab (the first tab, shown when Gym log opens)**, top to bottom:
+1. Today's plan checklist (or "Same as last time" when there's no plan).
+2. Quick add.
+3. One-tap activities.
+4. "Also done today": everything else logged today, each with ✏️ / 🗑️ (Undo).
+
+**My week (weekly plan)**
+- Each day Mon–Sun is set to one of my routines or "Rest". Set once from a "🗓️ My week" button on the Today tab.
+  A ready-made routine can be picked too; picking it saves my own copy first (same as "Save to my routines").
+- Saved in gym settings as `weekPlan` ({ mon … sun: routine id or '' }). New setting; nothing else changes.
+- If a planned routine is deleted, that day simply shows as Rest.
+
+**Today's plan checklist**
+- Shows the day's routine as rows: ◯ name · sets × reps · kg. Numbers come from the **last time I did that exercise**
+  (any workout), or from the routine if I've never done it. So a new weight only has to be entered once.
+- Tick ◯ = that exercise is saved for today (as a normal exercise entry). Untick = it's removed again.
+- The first tick (or any quick add / one-tap) creates today's workout automatically: date today, workout type from
+  the routine (quick add / one-tap use the matching type by name: Strength, Cardio, Yoga, Sports; else the first type).
+  One workout per day per workout type, so everything of the same type lands in the same workout.
+- "Tick all" saves every row in one tap.
+- Tap "3 × 10" to change sets or reps with – / + buttons; tap the kg to type any weight. Changing numbers on a ticked
+  row updates its saved entry.
+- Cardio / yoga / sport rows show minutes (and km) instead of sets × reps × kg.
+- No plan today: a "↻ Same as last time" button shows my most recent workout ("Push day · Mon · 5 exercises");
+  one tap saves it again for today with the same numbers (Undo).
+
+**Quick add**
+- A row of my 6 most-used exercises that aren't in today's plan, as big buttons, plus "🔍 More" (opens the GYM-9
+  browse list). Tapping one shows its numbers filled in from last time with – / + buttons, then Save.
+- New exercises picked through "More" follow the GYM-9 rules (linked copy, no doubles).
+
+**One-tap activities**
+- Buttons for my most-used cardio, yoga and sport exercises (up to 6), each with my usual minutes (the last time's
+  minutes), e.g. "🏸 Badminton 45 min". One tap saves it for today; the message has Undo.
+- Before I've logged any: Brisk walking 30 min, Surya Namaskar 10 min, Skipping 10 min, Badminton 45 min.
+
+**Weight going up (progressive overload)**
+- Rep ranges: each strength item in a routine can have a range (`repsMin`, `repsMax`, e.g. 8–12), set in the routine
+  editor. These are two new optional fields inside routine items; routines without them work as now (no suggestions).
+  Ready-made routines get sensible ranges (e.g. 8–12, 12–15). Sheets show them inside the routine items text.
+- "+step" button on every strength row with a weight: one tap adds one step **and ticks the row**.
+  Step by equipment: barbell +2.5 kg, dumbbell +1 kg, gym machine +5 kg, anything else +2.5 kg.
+  Bodyweight rows (no kg) get "+1 rep" instead.
+- "Ready to go up" suggestion: if last time I did all the planned sets at the top of the range (e.g. 3 × 12 for 8–12),
+  the row shows the next weight and the bottom of the range (e.g. "3 × 8 · 42.5 kg ↑ Ready to go up · was 40 kg").
+  Ticking accepts it; "keep" goes back to last time's numbers. Not all sets at the top = no suggestion.
+- A heavier weight shows the existing 🏆 "New record!" cheer (GYM-4).
+- Small progress note under a row when the weight has gone up: "up 5 kg this month" (now vs the lightest
+  weight for that exercise in the last 30 days). Worked out on screen, nothing stored.
+
+**Not included (ask later if wanted):** different weights for each set, rest timer, "in the gym" set-by-set mode.
+
+| Code | Unit |
+|---|---|
+| GYM-11 | ☀️ Today tab (first tab, opens by default) and 🗓️ My week: each day → one of my routines (or a ready-made one, saved as my copy) or Rest; Today shows which routine is planned |
+| GYM-12 | Today's plan checklist: numbers from last time, tick / untick saves / removes, today's workout made automatically, Tick all, change sets / reps / kg; "↻ Same as last time" when there's no plan; "Also done today" list |
+| GYM-13 | Quick add (6 most-used exercises + 🔍 More, – / + numbers from last time, Save) and one-tap activities with my usual minutes and Undo |
+| GYM-14 | Weight going up: rep ranges in routines (editor + ready-made ranges), "+step" button by equipment (ticks the row), "Ready to go up" suggestion with keep, record cheer, "up X kg this month" note |
+
+---
+
 ## FOOD LIBRARY: built-in Indian foods (added 27 Nov 2026)
 About 400–500 foods that ship with the app, so logging is quick without typing nutrition values.
 
@@ -501,7 +566,7 @@ sugar, sodium and source, as a file on my laptop for me to check against a packe
 ## Suggested build order
 CORE-1 → CORE-2 → CORE-3 → CORE-4 → CORE-5 → WTR-1 → SHEETS-SYNC → WTR-2 → CORE-6 → WTR-3 → WGT-1…3 →
 SLP-1…2 → MON-1…6 → TSK-1…2 → CORE-9 → TSK-3…4 → RDG-1…4 → FOOD-1…6 → MED-1…6 →
-CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → FOOD-7…12
+CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…14 → FOOD-7…12
 
 ---
 

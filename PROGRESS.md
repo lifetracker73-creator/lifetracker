@@ -1830,3 +1830,31 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Starting a ready-made routine adds its exercises to my 📖 Exercise library even if I then delete the workout
   (unused ones can be removed there).
 - The phone gets GYM-8, 9 and 10 at the next "release".
+
+## Plan change (27 Nov 2026): ☀️ Gym quick log added to SPEC.md
+- New units GYM-11…14 planned (not built yet), approved from a clickable mock-up: Today tab with a weekly plan
+  checklist, quick add, one-tap activities, and faster weight increases (+step button, "Ready to go up").
+- Build order: GYM-11…14 before FOOD-7…12.
+- Planned data additions (no migration): gym settings `weekPlan`; optional `repsMin` / `repsMax` in routine items.
+
+## GYM-11: ☀️ Today tab and 🗓️ My week (27 Nov 2026)
+**Built**
+- 🏋️ Gym log now opens on a new first tab, "☀️ Today" (then 📋 Log, 📝 Routines, 📊 Insights as before).
+- Today card: today's date and the planned routine ("🗓️ Planned: Push day", its type and exercises) with a
+  "▶ Start Push day" button (same as starting a routine). A day with nothing planned shows "Rest day"; with no week
+  planned at all it shows "Plan your week".
+- 🗓️ My week card: a one-line summary (Mon Rest · Tue … ) and "Plan my week" / "Change my week". The editor has one
+  dropdown per day (today is marked) with 😌 Rest, my routines (📝) and the ✨ ready-made ones I don't have yet.
+  Picking a ready-made one saves it to my routines (once, even if picked for several days).
+- A planned routine that gets deleted simply shows as Rest.
+- Saved data: gym settings get `weekPlan` ({ mon … sun: routine id or '' }). Settings aren't synced to Sheets.
+  No migration; empty until I plan my week.
+- Files: `gym/index.js`, plus SPEC.md / PROGRESS.md for the approved GYM-11…14 plan. No new files.
+- Checked at 360px in light and dark mode on a test copy (removed afterwards, waiting Sync list back to 0):
+  empty state, plan with 2 ready-made routines (Push day on 2 days saved once), today shows Push day, editor shows
+  saved routines, deleted routine → Rest, no sideways scrolling, no errors.
+
+**Known issues**
+- With 4 tabs, the tab emoji sit above the words on a 360px phone (still one row, all readable).
+- The tick-off checklist comes in GYM-12; for now "▶ Start" opens the workout page as before.
+- The phone gets this at the next "release".

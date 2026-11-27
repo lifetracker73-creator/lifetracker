@@ -10,7 +10,7 @@
 // Everything calculated (records, streaks, counts) is worked out on screen, never stored.
 import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
 import { list as listAll, add, update, remove, restore, getSettings, saveSettings } from '../core/storage.js';
-import { today, formatDate, addDays, weekStart } from '../core/dates.js';
+import { today, formatDate, addDays, weekStart, daysBetween } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
 import { barChart } from '../core/charts.js';
 import { navigate } from '../core/router.js';
@@ -22,6 +22,10 @@ const DEFAULT_GOAL = 3;
 const MAX_NAME = 40;
 const MAX_NOTE = 500;
 const WEEKS_SHOWN = 12;
+// My week (GYM-11): the keys saved in `weekPlan`, Monday first.
+const WEEK_DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'],
+  ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+const dayKeyOf = (ymd) => WEEK_DAYS[daysBetween(weekStart(ymd), ymd)][0];
 
 // Random id for a workout type. crypto.randomUUID only works on https/localhost.
 function newId() {
@@ -39,7 +43,8 @@ const kmText = (km) => `${formatNumber(km, 2)} km`;
 
 // Gym settings, saving the starter workout types the first time.
 async function loadSettings() {
-  const s = await getSettings('gym', { types: [], typesSeeded: false, weeklyGoal: DEFAULT_GOAL });
+  const s = await getSettings('gym', { types: [], typesSeeded: false, weeklyGoal: DEFAULT_GOAL, weekPlan: {} });
+  if (!s.weekPlan || typeof s.weekPlan !== 'object') s.weekPlan = {};
   if (!s.typesSeeded) {
     s.types = s.types.length ? s.types : DEFAULT_TYPES.map((name) => ({ id: newId(), name }));
     s.typesSeeded = true;
@@ -655,7 +660,97 @@ async function mainScreen(root) {
     d = await loadAll();
     drawLog();
     drawRoutines();
+    drawToday();
     if (!insightsView.hidden) drawInsights();
+  }
+
+  // ---- ☀️ Today and 🗓️ My week (GYM-11) ----
+  const todayView = el('div', { className: 'stack' });
+  let editingWeek = false;
+  let weekBusy = false;
+  const plannedRoutine = (dayKey) => d.routines.find((r) => r.id === d.settings.weekPlan?.[dayKey]) || null;
+
+  function weekEditor() {
+    const mine = [...d.routines].sort((a, b) => a.name.localeCompare(b.name));
+    const todayKey = dayKeyOf(today());
+    const selects = WEEK_DAYS.map(([key, dayName]) => {
+      const current = plannedRoutine(key)?.id ?? '';
+      const f = input({
+        label: key === todayKey ? `${dayName} (today)` : dayName, type: 'select', value: current,
+        options: [
+          { value: '', label: '😌 Rest' },
+          ...mine.map((r) => ({ value: r.id, label: `📝 ${r.name}` })),
+          ...ROUTINES.filter((ready) => !mine.some((r) => r.name.toLowerCase() === ready.name.toLowerCase()))
+            .map((ready) => ({ value: `ready:${ready.id}`, label: `✨ ${ready.name}` })),
+        ],
+      });
+      f.input.value = current;
+      return [key, f];
+    });
+    const form = el('form', { className: 'stack', novalidate: true }, [
+      el('p', { className: 'progress-note', text: 'Pick a routine or Rest for each day. ✨ Ready-made ones are saved to your routines when you pick them.' }),
+      el('div', { className: 'field-grid' }, selects.map(([, f]) => f)),
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingWeek = false; drawToday(); } }),
+        button({ label: 'Save my week', variant: 'primary', type: 'submit' }),
+      ]),
+    ]);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (weekBusy) return;
+      weekBusy = true;
+      try {
+        const plan = {};
+        const madeNow = new Map(); // the same ready-made routine on two days is saved once
+        for (const [key, f] of selects) {
+          let value = f.input.value;
+          if (value.startsWith('ready:')) {
+            const ready = ROUTINES.find((r) => `ready:${r.id}` === value);
+            if (!madeNow.has(ready.id)) {
+              madeNow.set(ready.id, (await add('gymRoutines', await myRoutineFrom(d, ready))).id);
+              d = await loadAll();
+            }
+            value = madeNow.get(ready.id);
+          }
+          plan[key] = value;
+        }
+        await saveSettings('gym', { weekPlan: plan });
+        editingWeek = false;
+        await reload();
+        toast({ message: 'Your week is saved ✨' });
+      } finally { weekBusy = false; }
+    });
+    return card({ title: '🗓️ My week', module: 'gym', children: [form] });
+  }
+
+  function drawToday() {
+    const todayKey = dayKeyOf(today());
+    const routine = plannedRoutine(todayKey);
+    const hasPlan = WEEK_DAYS.some(([key]) => plannedRoutine(key));
+    let body;
+    if (routine) {
+      const names = (routine.items || []).map((i) => d.exerciseName(i.exerciseId));
+      body = el('div', { className: 'stack' }, [
+        el('p', { className: 'muted', text: `🗓️ Planned: ${routine.name}` }),
+        el('p', { className: 'progress-note', text: `${d.typeName(routine.typeId)} · ${plural(names.length, 'exercise')}${names.length ? `: ${names.join(', ')}` : ''}` }),
+        button({ label: `▶ Start ${routine.name}`, variant: 'primary', block: true, onClick: () => startRoutine(d, routine) }),
+      ]);
+    } else {
+      body = emptyState(hasPlan
+        ? { emoji: '😌', title: 'Rest day', text: 'Nothing planned today. Enjoy the rest, or add a workout from the Log tab.' }
+        : { emoji: '🗓️', title: 'Plan your week', text: 'Set a routine for each day in 🗓️ My week, and today\'s one shows here.' });
+    }
+    const weekLine = WEEK_DAYS.map(([key, dayName]) => `${dayName.slice(0, 3)} ${plannedRoutine(key)?.name ?? 'Rest'}`).join(' · ');
+    todayView.replaceChildren(
+      card({ title: `☀️ ${formatDate(today(), { weekday: true })}`, module: 'gym', children: [body] }),
+      editingWeek ? weekEditor() : card({
+        title: '🗓️ My week',
+        children: [el('div', { className: 'stack' }, [
+          hasPlan ? el('p', { className: 'progress-note', text: weekLine }) : null,
+          button({ label: hasPlan ? 'Change my week' : 'Plan my week', icon: 'edit', variant: 'secondary', block: true, onClick: () => { editingWeek = true; drawToday(); } }),
+        ])],
+      }),
+    );
   }
 
   // ---- Add a workout ----
@@ -1108,7 +1203,7 @@ async function mainScreen(root) {
   }
 
   // ---- Tabs ----
-  const tabs = [['log', '📋 Log'], ['routines', '📝 Routines'], ['insights', '📊 Insights']].map(([key, label]) => {
+  const tabs = [['today', '☀️ Today'], ['log', '📋 Log'], ['routines', '📝 Routines'], ['insights', '📊 Insights']].map(([key, label]) => {
     const b = button({ label, variant: 'secondary', onClick: () => showTab(key) });
     b.dataset.tab = key;    return b;
   });
@@ -1119,6 +1214,7 @@ async function mainScreen(root) {
       b.classList.toggle('btn--secondary', !on);
       b.setAttribute('aria-pressed', String(on));
     });
+    todayView.hidden = key !== 'today';
     logView.hidden = key !== 'log';
     routinesView.hidden = key !== 'routines';
     insightsView.hidden = key !== 'insights';
@@ -1128,11 +1224,12 @@ async function mainScreen(root) {
   showAddForm(false);
   drawLog();
   drawRoutines();
-  showTab('log');
+  drawToday();
+  showTab('today');
   root.append(el('div', { className: 'mod-gym stack' }, [
-    // Tabs sized to their words, so all three fit on one line on a 360px phone.
+    // Tabs sized to their words, so they fit on one line on a 360px phone.
     el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Gym log view', style: 'grid-auto-columns: auto' }, tabs),
-    logView, routinesView, insightsView,
+    todayView, logView, routinesView, insightsView,
   ]));
 }
 
