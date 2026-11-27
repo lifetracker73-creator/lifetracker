@@ -246,12 +246,12 @@ export function dueDatesBetween(e, after, to) {
   return out;
 }
 
-/** The next due date on or after `day`, or null. */
-export function nextDue(e, day = today()) {
+/** The next due date on or after `day` (and after `after`, e.g. the last one already in Money), or null. */
+export function nextDue(e, day = today(), after = '') {
   for (let n = 0; n < 5000; n++) {
     const d = nthDue(e, n);
     if (!d) return null;
-    if (d >= day) return d;
+    if (d >= day && (!after || d > after)) return d;
   }
   return null;
 }

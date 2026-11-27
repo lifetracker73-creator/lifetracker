@@ -2029,3 +2029,27 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 
 **Known issues**
 - The grid uses 52 dots a year, so the dot count can differ from "weeks lived" by a few (a year is 52.18 weeks).
+
+## FO-4, FO-5 and FO-6: 💰 Your time = your money (27 Nov 2026)
+**Built**
+- FO-4: "Your hourly salary": e.g. "₹300 an hour", with both steps in words: "Working days a year: 5 days × 52 weeks −
+  10 holidays & leave = 250 days" and "₹50,000 × 12 months ÷ (250 days × 8 hours) = ₹300 an hour". Without a salary
+  it shows a button to ⚙️ Settings.
+- FO-5: Recurring expenses: add, edit (tap), delete (Undo): name, amount, how often (monthly / every 3 months / yearly /
+  custom every N days, weeks or months), Money category. Each row shows cost per month, per day, per hour of life and
+  "⏱️ 1 h 40 min of work a month". "All together": totals, "Your fixed costs take 0.8 working days every month" and
+  "4% of your salary".
+- FO-6: "Add to 💸 Money on its due date" (Yes / No per expense) with a due date and Paid by. When the app opens (and
+  after saving), each due date that has arrived becomes one normal Money expense (note "⏳ <name>"). Old dates are never
+  back-filled. `postedUntil` remembers the last date added, so an expense deleted or changed in Money is never made
+  again, and a second check stops doubles. The row shows "💸 Into Money · next 27 Dec 2026".
+- Saved data: expenses made this way get two optional fields `source: 'findout'` and `findoutExpenseId` (kept out of the
+  Sheet; the note shows where they came from). Old expenses don't change. Files: `findout/index.js`, `core/findout.js`,
+  `core/sync.js`, `index.html`.
+- Checked at 360px on a test copy with fake numbers: hourly salary and formula, 3 expenses (monthly, yearly, every
+  10 days) with numbers matching by hand, today's due one added once, running again adds nothing, a deleted one isn't
+  re-added, a rent switched on a year late adds no old months, later months arrive on their dates. No errors.
+
+**Known issues**
+- Money expenses are only added when the app is opened (a web app can't run in the background).
+- Deleting a recurring expense keeps the expenses it already put in Money.

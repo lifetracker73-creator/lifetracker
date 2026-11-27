@@ -2,10 +2,10 @@
 // Tabs: 🗓️ Life, 💰 Time = ₹, 📱 Screen, ⚙️ Settings ("#/findout/<tab>").
 // Every personal number is typed in by the user and saved only on the phone (and their own Sheet).
 // The maths lives in core/findout.js (shared with Home and the app start).
-import { el, card, button, input, toast, progressBar } from '../core/ui.js';
-import { list } from '../core/storage.js';
-import { today } from '../core/dates.js';
-import { formatNumber, parseMoney } from '../core/format.js';
+import { el, card, button, input, toast, progressBar, list as uiList, listItem, emptyState } from '../core/ui.js';
+import { list, add, update, remove, restore } from '../core/storage.js';
+import { today, formatDate } from '../core/dates.js';
+import { formatMoney, formatNumber, parseMoney } from '../core/format.js';
 import * as fo from '../core/findout.js';
 
 const TABS = [['life', '🗓️ Life'], ['money', '💰 Time = ₹'], ['screen', '📱 Screen'], ['settings', '⚙️ Settings']];
@@ -186,8 +186,176 @@ function daysCard(view, life, sleepFromLog) {
 
 // ---------- 💰 Time = ₹ (FO-4, FO-5, FO-6) ----------
 
-async function moneyTab() {
-  return [card({ title: 'Your time = your money', module: 'findout', children: [note('Coming soon ✨')] })];
+const money = (paise) => formatMoney(Math.round(paise));
+// Small amounts (e.g. per hour of life) keep their paise: ₹0.69.
+const smallMoney = (paise) => (Math.round(paise) < 10000 ? formatMoney(Math.round(paise), { decimals: true }) : money(paise));
+const PAY = [['UPI', 'UPI'], ['cash', 'Cash'], ['card', 'Card'], ['other', 'Other']];
+
+function freqText(e) {
+  if (e.frequency === 'custom') {
+    const every = Number(e.customEvery) || 0;
+    const unit = fo.CUSTOM_UNITS[e.customUnit] || 'months';
+    return every === 1 ? `every ${unit.replace(/s$/, '')}` : `every ${formatNumber(every)} ${unit}`;
+  }
+  return { monthly: 'a month', quarterly: 'every 3 months', yearly: 'a year' }[e.frequency] || 'a month';
+}
+
+function moneyTab(data, redraw) {
+  const { view: p, expenses, categories } = data;
+  const hourly = fo.hourlyPaise(p);
+  const cards = [hourlyCard(p, hourly)];
+  cards.push(expensesCard({ p, hourly, expenses, categories, redraw }));
+  if (expenses.length) cards.push(totalCard(p, hourly, expenses));
+  return cards;
+}
+
+// FO-4: hourly salary with the formula in simple words.
+function hourlyCard(p, hourly) {
+  if (!hourly) {
+    return card({ title: 'Your hourly salary', module: 'findout', children: [el('div', { className: 'stack' }, [
+      el('p', { className: 'muted', text: 'Add your monthly salary, working days and hours in ⚙️ Settings to see what one hour of your work is worth, and how long you work to pay for things.' }),
+      goSettings(),
+    ])] });
+  }
+  const days = fo.workingDaysPerYear(p);
+  const off = Number(p.offDaysPerYear) || 0;
+  return card({ title: 'Your hourly salary', module: 'findout', children: [el('div', { className: 'stack' }, [
+    el('p', { className: 'progress-stats' }, [
+      el('span', { className: 'progress-stats__amount', text: `${smallMoney(hourly)} an hour` }),
+    ]),
+    note(`Working days a year: ${formatNumber(p.workDaysPerWeek)} days × 52 weeks${off ? ` − ${formatNumber(off)} holidays & leave` : ''} = ${formatNumber(days)} days.`),
+    note(`Hourly salary: ${money(p.salaryPaise)} × 12 months ÷ (${formatNumber(days)} days × ${n1(p.workHoursPerDay)} hours) = ${smallMoney(hourly)} an hour.`),
+  ])] });
+}
+
+// FO-5: recurring expenses with their real cost in time.
+function expensesCard({ p, hourly, expenses, categories, redraw }) {
+  const catName = new Map(categories.map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()]));
+  const box = el('div', { className: 'stack' });
+  const sorted = [...expenses].sort((a, b) => fo.monthlyPaise(b) - fo.monthlyPaise(a));
+  let editing = null; // id, 'new' or null
+
+  function draw() {
+    const rows = sorted.map((e) => {
+      if (editing === e.id) return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [expenseForm(e)])]);
+      const nums = fo.expenseNumbers(fo.monthlyPaise(e), hourly);
+      const work = nums.workMinutesPerMonth != null ? `${fo.workTimeText(nums.workMinutesPerMonth, p.workHoursPerDay)} of work a month` : '';
+      const due = e.addToMoney ? fo.nextDue(e, today(), e.postedUntil) : null;
+      const row = listItem({
+        title: `${e.name} · ${money(e.amountPaise)} ${freqText(e)}`,
+        subtitle: [
+          `${money(nums.perMonth)} a month · ${smallMoney(nums.perDay)} a day · ${smallMoney(nums.perHour)} per hour of life`,
+          work ? `⏱️ ${work}` : '',
+          catName.get(e.categoryId) || '',
+          e.addToMoney ? `💸 Into Money${due ? ` · next ${formatDate(due)}` : ''}` : '',
+        ].filter(Boolean).join(' · '),
+        onClick: () => { editing = e.id; draw(); },
+        actions: [button({ icon: 'trash', variant: 'ghost', ariaLabel: `Delete ${e.name}`, onClick: () => removeExpense(e) })],
+      });
+      row.classList.add('list-item--wrap');
+      return row;
+    });
+    box.replaceChildren(
+      editing === 'new' ? expenseForm(null) : button({ label: '+ Add a recurring expense', variant: 'primary', block: true, onClick: () => { editing = 'new'; draw(); } }),
+      rows.length ? uiList(rows) : emptyState({ emoji: '🔁', title: 'No recurring expenses yet', text: 'Add rent, phone, internet, streaming, insurance… and see what they cost in hours of your life.' }),
+    );
+  }
+
+  async function removeExpense(e) {
+    const gone = await remove('findoutExpenses', e.id);
+    toast({ message: `Deleted ${e.name}. Expenses already in 💸 Money stay there.`, actionLabel: 'Undo', onAction: async () => { await restore('findoutExpenses', gone); redraw(); } });
+    redraw();
+  }
+
+  function expenseForm(e) {
+    const name = input({ label: 'Name', value: e?.name || '', placeholder: 'e.g. Internet' });
+    const amount = input({ label: 'Amount (₹)', value: e ? String(e.amountPaise / 100) : '', inputmode: 'decimal', placeholder: 'e.g. 500' });
+    const freq = input({ label: 'How often', type: 'select', value: e?.frequency || 'monthly', options: Object.entries(fo.FREQUENCIES).map(([value, label]) => ({ value, label })) });
+    const every = numberField({ label: 'Every', value: e?.customEvery ?? 2, min: 1, max: 999, step: 1, whole: true });
+    const unit = input({ label: 'Days, weeks or months', type: 'select', value: e?.customUnit || 'months', options: Object.entries(fo.CUSTOM_UNITS).map(([value, label]) => ({ value, label })) });
+    const custom = el('div', { className: 'field-grid' }, [every, unit]);
+    const catOptions = [{ value: '', label: 'No category' }, ...categories.map((c) => ({ value: c.id, label: catName.get(c.id) }))];
+    const cat = input({ label: 'Category', type: 'select', value: e?.categoryId || '', options: catOptions, hint: categories.length ? '' : 'Categories come from 💸 Money: open Money once to make them.' });
+    const toMoney = input({ label: 'Add to 💸 Money on its due date', type: 'select', value: e?.addToMoney ? 'yes' : 'no', options: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }] });
+    const first = input({ label: 'Due date (first or next)', type: 'date', value: e?.firstDue || today(), hint: 'Old dates are never added: it starts from the next due date.' });
+    const pay = input({ label: 'Paid by', type: 'select', value: e?.paymentMethod || 'UPI', options: PAY.map(([value, label]) => ({ value, label })) });
+    const moneyBox = el('div', { className: 'stack' }, [first, pay]);
+    const sync = () => {
+      custom.hidden = freq.input.value !== 'custom';
+      moneyBox.hidden = toMoney.input.value !== 'yes';
+    };
+    freq.input.addEventListener('change', sync);
+    toMoney.input.addEventListener('change', sync);
+    sync();
+    const form = el('form', { className: 'stack', novalidate: true }, [
+      name, amount, freq, custom, cat, toMoney, moneyBox,
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editing = null; draw(); } }),
+        button({ label: 'Save', variant: 'primary', type: 'submit' }),
+      ]),
+    ]);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const nameText = name.input.value.trim();
+      name.setError(nameText ? '' : 'Please give it a name.');
+      const paise = parseMoney(amount.input.value.trim());
+      amount.setError(paise && paise > 0 ? '' : 'Please type an amount like 500 or 1,499.');
+      const isCustom = freq.input.value === 'custom';
+      const ev2 = isCustom ? every.read(true) : { ok: true, value: null };
+      const on = toMoney.input.value === 'yes';
+      const due = first.input.value;
+      first.setError(on && !/^\d{4}-\d{2}-\d{2}$/.test(due) ? 'Please pick a date.' : '');
+      if (!nameText || !paise || paise <= 0 || !ev2.ok || (on && !/^\d{4}-\d{2}-\d{2}$/.test(due))) return;
+      const values = {
+        name: nameText.slice(0, 80), amountPaise: paise, frequency: freq.input.value,
+        customEvery: isCustom ? ev2.value : null, customUnit: isCustom ? unit.input.value : null,
+        categoryId: cat.input.value, addToMoney: on, firstDue: on ? due : (e?.firstDue || ''),
+        paymentMethod: on ? pay.input.value : (e?.paymentMethod || ''),
+      };
+      // FO-6: switching on (or changing the schedule) never adds old dates: start after the last one before today.
+      const scheduleChanged = !e || !e.addToMoney || e.firstDue !== values.firstDue || e.frequency !== values.frequency
+        || e.customEvery !== values.customEvery || e.customUnit !== values.customUnit;
+      if (on && scheduleChanged) values.postedUntil = fo.startPostedUntil(values);
+      if (!on) values.postedUntil = e?.postedUntil || '';
+      if (e) await update('findoutExpenses', e.id, values);
+      else await add('findoutExpenses', values);
+      const added = on ? await fo.postDueExpenses() : 0;
+      toast({ message: added ? `Saved ✅ ${added} added to 💸 Money for today` : 'Saved ✅' });
+      editing = null;
+      redraw();
+    });
+    queueMicrotask(() => name.input.focus());
+    return form;
+  }
+
+  draw();
+  return card({ title: 'Recurring expenses', module: 'findout', children: [box] });
+}
+
+// FO-5: totals and the "working days" insight.
+function totalCard(p, hourly, expenses) {
+  const perMonth = expenses.reduce((s, e) => s + fo.monthlyPaise(e), 0);
+  const nums = fo.expenseNumbers(perMonth, hourly);
+  const lines = [
+    note(`${money(nums.perMonth)} a month · ${money(nums.perYear)} a year · ${smallMoney(nums.perDay)} a day · ${smallMoney(nums.perHour)} for every hour of your life.`),
+  ];
+  const highlights = [];
+  if (hourly && Number(p.workHoursPerDay) > 0) {
+    const workDays = nums.perMonth / (hourly * Number(p.workHoursPerDay));
+    const pct = (nums.perMonth / Number(p.salaryPaise)) * 100;
+    highlights.push(['🗓️', `Your fixed costs take ${n1(workDays)} working ${workDays >= 0.95 && workDays < 1.05 ? 'day' : 'days'} every month (${fo.workTimeText(nums.workMinutesPerMonth, p.workHoursPerDay)} of work).`]);
+    highlights.push(['💰', `That's ${formatNumber(pct, 0)}% of your salary.${pct < 100 ? ` The other ${formatNumber(100 - pct, 0)}% is yours to save, spend and enjoy 🌱` : ''}`]);
+  } else {
+    lines.push(note('Add your salary in ⚙️ Settings to see how many working days these take.'));
+  }
+  return card({ title: 'All together', module: 'findout', children: [el('div', { className: 'stack' }, [
+    el('p', { className: 'progress-stats' }, [el('span', { className: 'progress-stats__amount', text: `${money(nums.perMonth)} a month` })]),
+    ...lines,
+    ...highlights.map(([emoji, text]) => el('div', { className: 'highlight' }, [
+      el('span', { className: 'highlight__emoji', 'aria-hidden': 'true', text: emoji }),
+      el('p', { className: 'highlight__text', text }),
+    ])),
+  ])] });
 }
 
 // ---------- 📱 Screen (FO-7, FO-8, FO-9) ----------
