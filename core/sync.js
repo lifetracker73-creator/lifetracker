@@ -6,7 +6,7 @@
 // (settings row "sync"). They are never in the code. Settings are never sent to Google.
 
 import {
-  STORES, list, get, update, listOutbox, countOutbox, clearSent, queueEverything, getSettings, saveSettings,
+  STORES, list, get, update, listOutbox, clearSent, queueEverything, dropQueued, getSettings, saveSettings,
   listFiles, getFile, updateFile,
 } from './storage.js';
 import { isoToKolkata, toIndianDate } from './dates.js';
@@ -243,6 +243,64 @@ export async function readableTabs() {
   return [...tabs].map(([tab, rows]) => ({ tab, rows }));
 }
 
+// ---------- 🔒 privacy: which sections go to Google (PRIV-1) ----------
+
+// Each section of the app and the drawers it saves. Keys match `modules` in ui.js (for the emoji and name).
+// A new module adds its own line here.
+export const SECTIONS = {
+  water: ['water'],
+  sleep: ['sleep'],
+  weight: ['weight'],
+  food: ['foodLog', 'foods', 'recipes'],
+  money: ['expenses', 'categories', 'splitGroups', 'splitItems', 'loans'],
+  tasks: ['tasks'],
+  reading: ['books', 'checkins', 'reflections'],
+  medical: ['visits'],
+  gym: ['gymSessions', 'gymSets', 'gymExercises', 'gymRoutines'],
+  findout: ['findoutProfile', 'findoutExpenses', 'findoutScreen'],
+};
+
+// Sections whose Google Sheet switch starts OFF (none yet; the Period tracker will be the first).
+const SHEET_OFF_DEFAULT = [];
+
+/** Sections whose Google Sheet switch is OFF, e.g. ['medical']. Saved in the "privacy" settings row (never synced). */
+export async function sheetOffSections() {
+  const { sheetOff } = await getSettings('privacy', { sheetOff: SHEET_OFF_DEFAULT });
+  return sheetOff.filter((key) => SECTIONS[key]);
+}
+
+// Drawers that must not go to Google right now.
+async function offStores() {
+  return new Set((await sheetOffSections()).flatMap((key) => SECTIONS[key]));
+}
+
+/**
+ * Switch one section's Google Sheet copy on or off.
+ * OFF: anything of that section still waiting is dropped (rows already in the Sheet stay).
+ * ON: returns how many saved entries that section has, so Settings can offer to upload them.
+ */
+export async function setSectionSheet(key, on) {
+  if (!SECTIONS[key]) throw new Error(`Unknown section "${key}"`);
+  const off = new Set(await sheetOffSections());
+  if (on) off.delete(key); else off.add(key);
+  await saveSettings('privacy', { sheetOff: [...off] });
+  if (!on) {
+    await dropQueued(SECTIONS[key]);
+    await refreshStatus();
+    return 0;
+  }
+  let count = 0;
+  for (const store of SECTIONS[key]) count += (await list(store)).length;
+  return count;
+}
+
+/** Upload every saved entry of one section (after switching it back ON). No duplicates. */
+export async function uploadSection(key) {
+  const count = await queueEverything(SECTIONS[key] || []);
+  await syncNow();
+  return count;
+}
+
 // ---------- talking to Google ----------
 
 const LINK_PATTERN = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
@@ -347,7 +405,8 @@ export function onStatus(fn) {
 }
 
 async function refreshStatus() {
-  const [outboxCount, uploads, cfg] = await Promise.all([countOutbox(), pendingUploads(), getConfig()]);
+  const [waitingList, off, uploads, cfg] = await Promise.all([listOutbox(), offStores(), pendingUploads(), getConfig()]);
+  const outboxCount = waitingList.filter((e) => !off.has(e.store)).length; // PRIV-1: OFF sections never wait
   const waiting = outboxCount + uploads.length;
   let state;
   let message;
@@ -365,6 +424,7 @@ async function refreshStatus() {
 
 // Visit attachments not yet in Drive: [{ visitId, fileId, file }]. Skips files Google refused.
 async function pendingUploads() {
+  if ((await offStores()).has('visits')) return []; // PRIV-1: Medical log is not sent to Google
   const files = new Map((await listFiles()).map((f) => [f.id, f]));
   const pending = [];
   for (const visit of await list('visits')) {
@@ -429,9 +489,17 @@ async function sendAll() {
   const cfg = await getConfig();
   if (!isSetUp(cfg) || !navigator.onLine) return;
   await uploadFiles(cfg);
+  const off = await offStores();
   for (let round = 0; round < 1000; round++) {
-    const batch = await listOutbox(BATCH);
+    let batch = await listOutbox(BATCH);
     if (!batch.length) break;
+    // PRIV-1: changes from sections switched OFF are dropped, never sent.
+    const skipped = batch.filter((e) => off.has(e.store));
+    if (skipped.length) {
+      await clearSent(skipped);
+      batch = batch.filter((e) => !off.has(e.store));
+      if (!batch.length) continue;
+    }
     const names = await loadNames();
     const data = await post(cfg, { action: 'sync', changes: batch.map((e) => toChange(e, names)) });
     await clearSent(batch);
@@ -468,7 +536,8 @@ function scheduleRetry() {
 
 /** "Sync everything now": put every entry back in the outbox and send it all. No duplicates. */
 export async function syncEverything() {
-  const count = await queueEverything();
+  const off = await offStores(); // PRIV-1: sections switched OFF are skipped
+  const count = await queueEverything(Object.keys(STORES).filter((s) => !off.has(s)));
   await syncNow();
   return count;
 }
@@ -491,5 +560,6 @@ export function startSync() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') syncNow();
   });
-  syncNow();
+  // PRIV-1: clear out anything waiting from sections switched OFF, so it never counts as "waiting".
+  offStores().then((off) => dropQueued([...off])).finally(syncNow);
 }

@@ -290,10 +290,34 @@ export async function clearSent(entries) {
   outboxChanged();
 }
 
-/** Put every saved record (not settings) in the outbox, for "Sync everything now". */
-export async function queueEverything() {
+/**
+ * PRIV-1: take every waiting change of these drawers out of the outbox (their section's Google Sheet switch
+ * is OFF). The entries themselves are not touched. Returns how many were dropped.
+ */
+export async function dropQueued(storeNames) {
+  const skip = new Set(storeNames);
+  if (!skip.size) return 0;
   const db = await openDb();
-  const names = Object.keys(STORES);
+  const tx = db.transaction(OUTBOX, 'readwrite');
+  let count = 0;
+  const req = tx.objectStore(OUTBOX).openCursor();
+  req.onsuccess = () => {
+    const c = req.result;
+    if (!c) return;
+    if (skip.has(c.value.store)) { c.delete(); count += 1; }
+    c.continue();
+  };
+  await txDone(tx);
+  if (count) outboxChanged();
+  return count;
+}
+
+/**
+ * Put every saved record (not settings) in the outbox, for "Sync everything now".
+ * PRIV-1: `names` limits it to some drawers (sections whose Google Sheet switch is ON, or one section).
+ */
+export async function queueEverything(names = Object.keys(STORES)) {
+  const db = await openDb();
   const tx = db.transaction([...names, OUTBOX], 'readwrite');
   const outbox = tx.objectStore(OUTBOX);
   let count = 0;

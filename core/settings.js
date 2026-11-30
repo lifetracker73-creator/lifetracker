@@ -5,7 +5,9 @@ import { getSettings, saveSettings, list, listByDate, add, update } from './stor
 import { today, formatDate } from './dates.js';
 import { formatKg } from './format.js';
 import { getMenu, saveMenu, resetMenu, BAR_SIZE } from './menu.js';
-import { getConfig, connect, syncEverything, onStatus } from './sync.js';
+import {
+  getConfig, connect, syncEverything, onStatus, SECTIONS, sheetOffSections, setSectionSheet, uploadSection,
+} from './sync.js';
 import { notificationState, askPermission, notify } from './notify.js';
 import { MODES, THEMES, FONTS, SIZES, ON_OFF, getAppearance, setAppearance, isSerious } from './appearance.js';
 import { backupCard } from './backup.js';
@@ -214,6 +216,77 @@ async function menuCard() {
       note,
       // Same gap above "Reset to default" as between the other parts of Settings.
       el('div', { className: 'stack' }, [rows, reset]),
+    ],
+  });
+}
+
+// 🔒 Privacy (PRIV-1): one Google Sheet switch per section. OFF = nothing of it is sent to Google.
+async function privacyCard(connected) {
+  let off = new Set(await sheetOffSections());
+  const rows = el('ul', { className: 'menu-list' });
+  const ask = el('div', { className: 'settings-note stack', hidden: true, role: 'status' });
+
+  async function flip(key) {
+    const on = off.has(key); // it was OFF, so it turns ON
+    const name = `${modules[key].emoji} ${modules[key].label}`;
+    const count = await setSectionSheet(key, on);
+    off = new Set(await sheetOffSections());
+    draw();
+    rows.querySelector(`[data-key="${key}"]`)?.focus();
+    ask.hidden = true;
+    if (!on) {
+      toast({ message: `${name} stays on this phone now (not sent to Google)` });
+      return;
+    }
+    if (!connected || !count) { toast({ message: `${name} will be sent to Google again` }); return; }
+    const entries = `${count} ${count === 1 ? 'entry' : 'entries'}`;
+    ask.replaceChildren(
+      el('p', { text: `Upload your ${entries} from ${name} now?` }),
+      el('div', { className: 'btn-row' }, [
+        button({
+          label: 'Upload', variant: 'primary',
+          onClick: async () => {
+            ask.hidden = true;
+            await uploadSection(key);
+            toast({ message: `Sending ${entries} from ${name} to Google…` });
+          },
+        }),
+        button({ label: 'Not now', variant: 'secondary', onClick: () => { ask.hidden = true; } }),
+      ]),
+    );
+    ask.hidden = false;
+  }
+
+  function draw() {
+    rows.replaceChildren(...Object.keys(SECTIONS).filter((key) => modules[key]).map((key) => {
+      const on = !off.has(key);
+      const name = modules[key].label;
+      const toggle = el('button', {
+        type: 'button',
+        className: `btn ${on ? 'btn--primary' : 'btn--secondary'} menu-place`,
+        'aria-pressed': String(on),
+        'aria-label': `Send ${name} to Google Sheet: ${on ? 'on' : 'off'}. Tap to turn ${on ? 'off' : 'on'}.`,
+        onClick: () => flip(key),
+      }, [el('span', { text: on ? '☁️ On' : '🚫 Off' })]);
+      toggle.dataset.key = key;
+      return el('li', { className: `menu-row mod-${key}${on ? ' is-on' : ''}` }, [
+        el('span', { className: 'menu-row__name' }, [
+          el('span', { 'aria-hidden': 'true', text: modules[key].emoji }),
+          el('span', { text: name }),
+        ]),
+        toggle,
+      ]);
+    }));
+  }
+  draw();
+
+  return card({
+    title: '🔒 Privacy',
+    children: [
+      el('p', { className: 'field__label', text: '☁️ Send to Google Sheet' }),
+      el('p', { className: 'muted', text: 'Choose which sections are copied to your Google Sheet. Off = it stays only on this phone (and in your own backups). Switching off doesn\'t remove rows already in the Sheet.' }),
+      rows,
+      ask,
     ],
   });
 }
@@ -626,7 +699,9 @@ export async function render(root) {
     },
   });
 
-  const [youCard, buddyBox, body, menuBox] = await Promise.all([profileCard(), buddyCard(), bodyCard(), menuCard()]);
+  const [youCard, buddyBox, body, menuBox, privacyBox] = await Promise.all([
+    profileCard(), buddyCard(), bodyCard(), menuCard(), privacyCard(connected),
+  ]);
   root.append(
     youCard,
     buddyBox,
@@ -642,6 +717,7 @@ export async function render(root) {
         form,
       ],
     }),
+    privacyBox,
     notificationsCard(),
     backupCard(),
     aboutCard(),

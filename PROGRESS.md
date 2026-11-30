@@ -2092,3 +2092,24 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - The phone gets FO-0 … FO-10 at the next "release". After it: paste the new Code.gs into Google once, then open
   Settings → 💾 Backup → "📦 Download Refills archive" on the phone and keep the file safe.
+
+## PRIV-1: 🔒 Privacy: Google Sheet switch per section (1 Dec 2026)
+**Built**
+- Settings → 🔒 Privacy (below ☁️ Google Sync): one row per section (Water, Sleep, Weight, Food, Money, Tasks, Reading,
+  Medical log, Gym log, Find Out) with a "☁️ On / 🚫 Off" switch for sending it to the Google Sheet. All start ON, so
+  nothing changes until I switch one off. Skincare and Period tracker join the list when they're built (Period OFF).
+- OFF: nothing of that section is sent; anything of it still waiting is dropped and never counts as "waiting". Medical
+  log OFF also stops its photo/PDF uploads to Drive. Rows already in the Sheet stay (the card says so).
+- ON again: "Upload your X entries from … now?" with Upload / Not now (only when Google Sync is connected).
+- "Sync everything now" and "Change account" skip sections that are OFF.
+- Saved data: new settings row `privacy` with `sheetOff` (list of section names). Settings are never synced. No entries
+  changed. Files: `core/sync.js` (section list, skipping), `core/storage.js` (`dropQueued`, `queueEverything` for some
+  drawers), `core/settings.js` (the card). No new files.
+- Checked at 360px in light and dark mode on a blank test copy with fake entries and a pretend Google (wiped afterwards):
+  OFF section never sent, other sections still sent, Sync everything skips it, Upload sends all 4 of its entries once,
+  no sideways scrolling, 44px buttons, no errors.
+
+**Known issues**
+- Entries deleted while a section is OFF stay in the Sheet after switching it back ON (the app can't know about them).
+  Delete those rows (or the tab) in Google Sheets if needed.
+- The Excel export doesn't follow these switches yet (that's PRIV-2).
