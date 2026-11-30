@@ -9,6 +9,7 @@
 // MED-3: Photos & PDFs on a visit. Photos are shrunk on the phone; files are saved in the storage "files"
 // drawer and the visit keeps only a short list `attachments: [{ id, name, type, size, url }]`.
 // sync.js uploads them to Drive and fills in `url` (the Sheet shows only the links).
+// PER-5: "#/medical/visit/<id>" opens one visit for editing (the 🌸 Period calendar links here).
 import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
 import {
   list as listAll, add, update, remove, restore, getSettings, saveSettings,
@@ -385,7 +386,7 @@ function visitFields(lists, places, values = {}, fileRows = new Map(), addName =
   };
 }
 
-export async function render(root) {
+export async function render(root, { path = [] } = {}) {
   let lists = await loadLists();
   let counts = await countVisits();
 
@@ -499,7 +500,9 @@ export async function render(root) {
 
   // ---- Visits (MED-2) ----
   let visits = await listAll('visits');
-  let editingVisitId = null;
+  // PER-5: "#/medical/visit/<id>" (from the 🌸 calendar) opens that visit ready to see or change.
+  let editingVisitId = path[0] === 'visit' && visits.some((v) => v.id === path[1]) ? path[1] : null;
+  const openedVisitId = editingVisitId;
 
   // Saved photos/PDFs (MED-3). Files no visit uses any more (removed, or from a deleted visit) are
   // tidied away here once they're older than 10 minutes, so Undo still works meanwhile.
@@ -844,6 +847,9 @@ export async function render(root) {
     logView,
     insightsView,
   ]));
+  if (openedVisitId) {
+    queueMicrotask(() => visitBox.querySelector('form')?.closest('.list-item')?.scrollIntoView({ block: 'start' }));
+  }
 }
 
 // ---- Insights helpers (MED-5) ----

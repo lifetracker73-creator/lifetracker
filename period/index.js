@@ -1,20 +1,23 @@
 // 🌸 Period tracker screens.
 // Tabs: ☀️ Today, 🗓️ Calendar, 📊 Cycles, ⚙️ Settings ("#/period/<tab>").
 // PER-1: ☀️ Today: 1-tap "Period started" / "Period ended" (Undo), the estimate note, past periods
-// (add / change / delete with Undo). Settings (PER-5) comes later.
+// (add / change / delete with Undo).
+// PER-5: ⚙️ Settings (reminders, pill time, which 🩺 visits show) and 🩺 visits on the Calendar.
 // PER-3: 📊 Cycles: cycle day and phase, next period, fertile window, averages, irregular note, past cycles.
 // PER-2: ☀️ Today: "How are you?" day log for any day (date picker): 1-tap flow on period days, symptom chips,
 // mood and a note. Each tap saves.
 // PER-4: 🗓️ Calendar: month grid with period days, logged days, expected period and fertile window (estimates).
 // Tapping a past day or today opens ☀️ Today with that day picked; a future day just says what's expected there.
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
-import { today, formatDate, addDays, addMonths, monthStart, monthEnd, weekStart, dateRange, formatMonth } from '../core/dates.js';
+import { today, formatDate, addDays, addMonths, monthStart, monthEnd, weekStart, dateRange, formatMonth, formatTime } from '../core/dates.js';
 import {
   ESTIMATE_NOTE, loadPeriods, ongoing, todayAction, periodLength, periodWords, startPeriod, endPeriod,
   checkPeriod, addPeriod, changePeriod, deletePeriod, periodOn,
   FLOWS, SYMPTOMS, MOODS, MAX_DAY_NOTE, flowInfo, moodInfo, symptomList, getDayLog, saveDayLog, dayLogWords,
   cycleStats, phaseOn, nextWords, PHASES, dayLogsBetween, estimates, dayMarks,
+  loadSettings, saveSettingsValues, visitTypes, gynaeType, visitsBetween,
 } from '../core/cycle.js';
+import { notificationState, askPermission } from '../core/notify.js';
 
 const TABS = [['today', '☀️ Today'], ['calendar', '🗓️ Calendar'], ['cycles', '📊 Cycles'], ['settings', '⚙️ Settings']];
 
@@ -393,9 +396,11 @@ async function cyclesTab() {
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 async function calendarTab(opts = {}) {
-  const periods = await loadPeriods();
+  const [periods, settings, types] = await Promise.all([loadPeriods(), loadSettings(), visitTypes()]);
   const stats = cycleStats(periods);
   const est = estimates(stats);
+  const visitType = gynaeType(settings, types); // PER-5: which 🩺 Medical log visits show ('' = none)
+  const visitName = types.find((t) => t.id === visitType)?.name || '';
   const thisMonth = monthStart(today());
   // Back as far as the first period (or this month); forward to next month, or further if the expected period runs on.
   const oldest = periods.length ? monthStart(periods[periods.length - 1].startDate) : thisMonth;
@@ -410,6 +415,7 @@ async function calendarTab(opts = {}) {
   const toToday = button({ label: 'This month', variant: 'secondary', onClick: () => { month = thisMonth; draw(); } });
   const grid = el('div', { className: 'cal-grid' });
   const info = el('p', { className: 'muted cal-info', 'aria-live': 'polite' });
+  const visitBox = el('div', { className: 'btn-row' }); // PER-5: "Open visit" / "Log this day" after tapping a 🩺 day
 
   function go(step) {
     const m = addMonths(month, step);
@@ -419,8 +425,9 @@ async function calendarTab(opts = {}) {
   }
 
   // Words for one day: used for its spoken label and the line under the grid.
-  function words(m) {
+  function words(m, visits = []) {
     const parts = [];
+    if (visits.length) parts.push(`🩺 ${visitName}`);
     if (m.period) parts.push('🌸 Period day');
     if (m.expected) parts.push('🌸 Expected period (estimate)');
     if (m.fertile) parts.push('🥚 Fertile window (estimate)');
@@ -433,7 +440,7 @@ async function calendarTab(opts = {}) {
     const mine = ++ticket;
     const from = month;
     const to = monthEnd(month);
-    const logs = await dayLogsBetween(from, to);
+    const [logs, visits] = await Promise.all([dayLogsBetween(from, to), visitsBetween(visitType, from, to)]);
     if (mine !== ticket) return; // the month was changed again while this one loaded
     const day = today();
     title.textContent = formatMonth(month);
@@ -441,6 +448,7 @@ async function calendarTab(opts = {}) {
     next.disabled = month >= newest;
     toToday.disabled = month === thisMonth;
     info.textContent = 'Tap a day to log how it went.';
+    visitBox.replaceChildren();
 
     const cells = WEEKDAYS.map((w) => el('span', { className: 'cal-head', 'aria-hidden': 'true', text: w }));
     for (let i = 0; i < daysFromMonday(from); i += 1) cells.push(el('span', { 'aria-hidden': 'true' }));
@@ -453,15 +461,26 @@ async function calendarTab(opts = {}) {
       if (m.fertile) classes.push('is-fertile');
       if (d === day) classes.push('is-today');
       if (future) classes.push('is-future');
-      const said = words(m);
+      const dayVisits = visits.get(d) || [];
+      const said = words(m, dayVisits);
       const b = el('button', {
         type: 'button', className: classes.join(' '),
         'aria-label': [d === day ? `Today, ${formatDate(d)}` : formatDate(d), ...said].join(', '),
       }, [
         el('span', { className: 'cal-num', text: String(Number(d.slice(8))) }),
-        el('span', { className: 'cal-mark', 'aria-hidden': 'true', text: `${m.fertile ? '🥚' : ''}${m.logged ? '•' : ''}` }),
+        el('span', { className: 'cal-mark', 'aria-hidden': 'true', text: `${dayVisits.length ? '🩺' : ''}${m.fertile ? '🥚' : ''}${m.logged ? '•' : ''}` }),
       ]);
       b.addEventListener('click', () => {
+        // PER-5: a 🩺 day asks which: open the visit, or log the day (past days and today).
+        if (dayVisits.length) {
+          info.textContent = `${formatDate(d, { weekday: true })}: ${said.join(' · ')}.`;
+          visitBox.replaceChildren(
+            button({ label: '🩺 Open visit', variant: 'secondary', onClick: () => { location.hash = `#/medical/visit/${dayVisits[0].id}`; } }),
+            ...(future ? [] : [button({ label: 'Log this day', variant: 'secondary', onClick: () => opts.openTab('today', { day: d }) })]),
+          );
+          return;
+        }
+        visitBox.replaceChildren();
         if (!future) { opts.openTab('today', { day: d }); return; }
         info.textContent = `${formatDate(d, { weekday: true })}: ${said.length ? said.join(' · ') : 'nothing expected'}. Future days can’t be logged yet.`;
       });
@@ -477,6 +496,7 @@ async function calendarTab(opts = {}) {
     el('span', {}, [swatch('is-expected'), 'Expected period']),
     el('span', {}, [swatch('is-fertile', '🥚'), 'Fertile window']),
     el('span', {}, [swatch('', '•'), 'Logged']),
+    ...(visitType ? [el('span', {}, [swatch('', '🩺'), visitName])] : []),
     el('span', {}, [swatch('is-today'), 'Today']),
   ]);
   const late = stats.late ? [el('p', { className: 'muted', text: `Your period is ${days(stats.late)} late, so no estimates are shown.` })] : [];
@@ -485,6 +505,7 @@ async function calendarTab(opts = {}) {
       el('div', { className: 'cal-nav' }, [prev, title, next]),
       grid,
       info,
+      visitBox,
       el('div', { className: 'btn-row' }, [toToday]),
       ...late,
       key,
@@ -496,10 +517,82 @@ async function calendarTab(opts = {}) {
 /** How many days the 1st of the month is after Monday (0 = Monday ... 6 = Sunday). */
 const daysFromMonday = (first) => dateRange(weekStart(first), first).length - 1;
 
-// ---------- ⚙️ Settings (PER-5) comes later ----------
-function comingSoon(title, emoji, text) {
-  return [card({ title, module: 'period', children: [emptyState({ emoji, title: 'Coming soon', text })] })];
-}
+// ---------- ⚙️ Settings (PER-5) ----------
+// Reminders ("expected in 2 days", daily pill with its time) and which 🩺 Medical log visits show on the calendar.
+// Each change saves straight away. Settings are never synced.
 async function settingsTab() {
-  return comingSoon('Settings', '⚙️', 'Reminders (“expected in 2 days” and an optional daily pill reminder) will be set up here.');
+  const [settings, types] = await Promise.all([loadSettings(), visitTypes()]);
+  const save = async (values, message = 'Saved ✅') => {
+    Object.assign(settings, await saveSettingsValues(values));
+    toast({ message });
+  };
+  const yesNo = (label, value, hint) => input({ label, type: 'select', value: value ? 'yes' : 'no', hint, options: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }] });
+
+  // 🔔 Phone notifications: a button while they're off, a line when they can't be used.
+  const notifyBox = el('div', { className: 'stack' });
+  function drawNotify() {
+    const state = notificationState();
+    if (state === 'on') {
+      notifyBox.replaceChildren(el('p', { className: 'muted', text: '🔔 Phone notifications are on.' }));
+    } else if (state === 'off') {
+      notifyBox.replaceChildren(
+        el('p', { className: 'muted', text: 'Phone notifications are off, so reminders show as a banner inside the app.' }),
+        button({ label: '🔔 Turn on phone notifications', variant: 'secondary', block: true, onClick: async () => { await askPermission(); drawNotify(); } }),
+      );
+    } else {
+      notifyBox.replaceChildren(el('p', { className: 'muted', text: state === 'blocked'
+        ? 'Phone notifications are blocked for this app in your phone settings, so reminders show as a banner inside the app.'
+        : 'This phone can’t show notifications here, so reminders show as a banner inside the app.' }));
+    }
+  }
+  drawNotify();
+  const askIfOff = async () => { if (notificationState() === 'off') { await askPermission(); drawNotify(); } };
+
+  const expect = yesNo('🌸 “Period expected in 2 days” reminder', settings.expectReminder, 'Once per cycle, 2 days before your next period is expected.');
+  expect.input.addEventListener('change', async () => {
+    const on = expect.input.value === 'yes';
+    await save({ expectReminder: on });
+    if (on) await askIfOff();
+  });
+
+  const pill = yesNo('💊 Daily pill reminder', settings.pillReminder, 'A reminder each day at your time, with a 1-tap “✓ Taken” on Home.');
+  const time = input({ label: 'Pill time', name: 'pillTime', type: 'time', value: settings.pillTime || '21:00' });
+  const taken = el('p', { className: 'muted' });
+  const drawTaken = () => {
+    taken.textContent = settings.pillTaken
+      ? `Last ticked: ${settings.pillTaken === today() ? 'today' : formatDate(settings.pillTaken)}`
+      : 'Not ticked yet.';
+  };
+  const showPill = () => { time.hidden = !settings.pillReminder; taken.hidden = !settings.pillReminder; };
+  drawTaken();
+  showPill();
+  pill.input.addEventListener('change', async () => {
+    const on = pill.input.value === 'yes';
+    await save({ pillReminder: on, pillNudged: '' });
+    showPill();
+    if (on) await askIfOff();
+  });
+  time.input.addEventListener('change', async () => {
+    const v = time.input.value;
+    if (!/^\d{2}:\d{2}$/.test(v)) { time.setError('Please pick a time.'); return; }
+    time.setError('');
+    await save({ pillTime: v, pillNudged: '' }, `Pill reminder at ${formatTime(v)} ✅`);
+  });
+
+  // 🩺 Which Medical log visit type shows on the calendar.
+  const picked = gynaeType(settings, types);
+  const visit = input({
+    label: '🩺 Medical log visits to show on the calendar', type: 'select', value: picked,
+    options: [{ value: '', label: 'None' }, ...types.map((t) => ({ value: t.id, label: t.name }))],
+    hint: types.length ? 'e.g. your gynaecologist visits. Tap one on the calendar to open it.' : 'Open 🩺 Medical log once to set up your visit types.',
+  });
+  visit.input.addEventListener('change', () => save({ gynaeTypeId: visit.input.value }));
+
+  return [
+    card({ title: 'Reminders', module: 'period', children: [el('div', { className: 'stack' }, [
+      expect, pill, time, taken, notifyBox,
+      el('p', { className: 'muted', text: 'Reminders show when the app is open or was used recently, or as a banner when you next open it.' }),
+    ])] }),
+    card({ title: 'Calendar', module: 'period', children: [visit] }),
+  ];
 }

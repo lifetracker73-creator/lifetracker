@@ -3,8 +3,11 @@
 // PER-2: the day log (flow, symptoms, mood, note; one per date).
 // PER-3: the cycle calculations (averages, predictions, cycle day and phase, irregular flag), so Skincare can use them too.
 // PER-4: what the 🗓️ Calendar shows on each day (period, expected period, fertile window, logged).
-import { list, listByDate, listByDateRange, add, update, remove, restore } from './storage.js';
-import { today, daysBetween, formatDate, addDays } from './dates.js';
+// PER-5: settings, the "expected in 2 days" and daily pill reminders, and 🩺 Medical log visits for the calendar.
+import { list, listByDate, listByDateRange, add, update, remove, restore, getSettings, saveSettings } from './storage.js';
+import { today, daysBetween, formatDate, addDays, nowTime, formatTime } from './dates.js';
+import { notificationState, notify, showBanner } from './notify.js';
+import { toast } from './ui.js';
 
 /** Always shown on the Today tab (and later the Calendar and doctor export). */
 export const ESTIMATE_NOTE = 'Predictions are estimates. Don’t rely on them for contraception. See a doctor if your '
@@ -308,4 +311,137 @@ export function dayMarks(periods, est, logs, ymd) {
     fertile: !period && inside(est.fertile),
     logged: logs.has(ymd),
   };
+}
+
+// ---------- Settings and reminders (PER-5) ----------
+// Settings are never synced. `gynaeTypeId` is null until picked: then a visit type with "gyn" in its name is used.
+// `expectNotifiedFor` (the start date of the cycle already reminded about) and `pillNudged` (the last day the pill
+// reminder went off) stop reminders repeating.
+export const SETTINGS_DEFAULTS = {
+  expectReminder: true, pillReminder: false, pillTime: '21:00', pillTaken: '', gynaeTypeId: null,
+  expectNotifiedFor: '', pillNudged: '',
+};
+const PILL_EVENT = 'lifetracker:period-pill';
+const PILL_TAG = 'period-pill';
+
+export const loadSettings = () => getSettings('period', SETTINGS_DEFAULTS);
+export const saveSettingsValues = (values) => saveSettings('period', values);
+
+/** The Medical log visit types ([{ id, name }]); empty if the Medical log hasn't been opened yet. */
+export async function visitTypes() {
+  return (await getSettings('medical', { types: [] })).types || [];
+}
+
+/** Which visit type shows on the calendar: the picked one, or one with "gyn" in its name. '' = none. */
+export function gynaeType(settings, types) {
+  if (settings.gynaeTypeId === null || settings.gynaeTypeId === undefined) {
+    return types.find((t) => /gyn/i.test(t.name))?.id || '';
+  }
+  return types.some((t) => t.id === settings.gynaeTypeId) ? settings.gynaeTypeId : '';
+}
+
+/** Visits of one type between two dates, as a Map date -> [visits]. */
+export async function visitsBetween(typeId, from, to) {
+  const map = new Map();
+  if (!typeId) return map;
+  for (const v of await listByDateRange('visits', from, to)) {
+    if (v.typeId !== typeId) continue;
+    if (!map.has(v.date)) map.set(v.date, []);
+    map.get(v.date).push(v);
+  }
+  return map;
+}
+
+/**
+ * "Period expected in 2 days": { next, daysUntil, key } when it's time and not yet sent for this cycle, else null.
+ * Quiet with no prediction (no periods, a long gap), during a period, or when late.
+ */
+export function expectDue(periods, settings, day = today()) {
+  if (!settings.expectReminder || !periods.length || ongoing(periods)) return null;
+  const stats = cycleStats(periods, day);
+  if (!stats.next || stats.late || stats.daysUntil < 0 || stats.daysUntil > 2) return null;
+  const key = periods[0].startDate;
+  if (settings.expectNotifiedFor === key) return null;
+  return { next: stats.next, daysUntil: stats.daysUntil, key };
+}
+
+/** Words for the expected reminder: "Period expected in ~2 days". */
+export function expectWords(daysUntil) {
+  if (daysUntil <= 0) return 'Period expected today';
+  if (daysUntil === 1) return 'Period expected tomorrow';
+  return `Period expected in ~${daysUntil} days`;
+}
+
+/** True when the pill reminder is on, today's pill isn't ticked, and the chosen time has come. */
+export function pillDue(settings, day = today(), time = nowTime()) {
+  return !!settings.pillReminder && settings.pillTaken !== day && time >= (settings.pillTime || '21:00');
+}
+
+/** 1 tap "✓ Taken" for today. Returns an Undo function. Tells the Home card and closes the pill banner. */
+export async function takePill(day = today()) {
+  const before = (await loadSettings()).pillTaken;
+  await saveSettingsValues({ pillTaken: day });
+  pillChanged();
+  return async () => { await saveSettingsValues({ pillTaken: before }); pillChanged(); };
+}
+
+function pillChanged() {
+  document.querySelector(`.notify-banner[data-tag="${PILL_TAG}"]`)?.querySelector('[aria-label="Close"]')?.click();
+  window.dispatchEvent(new CustomEvent(PILL_EVENT));
+}
+
+/** Home listens with this so its 🌸 card redraws when the pill is ticked from the banner. */
+export function onPillChange(fn) {
+  window.addEventListener(PILL_EVENT, fn);
+}
+
+/** "✓ Taken" with a toast and Undo, shared by the banner and the Home card. */
+export async function tapTaken(day = today()) {
+  const undo = await takePill(day);
+  toast({ message: '💊 Pill taken ✓', actionLabel: 'Undo', onAction: undo });
+}
+
+let pillBannerDay = '';
+async function checkReminders() {
+  const day = today();
+  const settings = await loadSettings();
+  // 🌸 Period expected in 2 days (once per cycle)
+  const due = expectDue(await loadPeriods(), settings, day);
+  if (due) {
+    await saveSettingsValues({ expectNotifiedFor: due.key });
+    await notify({
+      title: expectWords(due.daysUntil),
+      body: `Estimated for ${formatDate(due.next)}. Predictions are estimates.`,
+      emoji: '🌸', path: 'period/cycles', tag: `period-expect-${due.key}`,
+    });
+  }
+  // 💊 Daily pill: a phone notification once a day, and a banner with "✓ Taken" in the app.
+  if (pillDue(settings, day)) {
+    if (settings.pillNudged !== day) {
+      await saveSettingsValues({ pillNudged: day });
+      if (notificationState() === 'on') {
+        await notify({ title: 'Time for your pill', body: 'Open the app to tick it ✓', emoji: '💊', path: '', tag: `period-pill-${day}` });
+      }
+    }
+    if (pillBannerDay !== day && document.visibilityState === 'visible') {
+      pillBannerDay = day;
+      showBanner({
+        title: 'Time for your pill', body: `Your ${formatTime(settings.pillTime || '21:00')} reminder.`, emoji: '💊',
+        actionLabel: '✓ Taken', onAction: () => tapTaken(day), tag: PILL_TAG,
+      });
+    }
+  }
+}
+
+let started = false;
+/** Called once when the app opens (index.html): checks now, every 30 seconds, and when the app comes back. */
+export function startPeriodReminders() {
+  if (started) return;
+  started = true;
+  const run = () => checkReminders().catch((err) => console.error(err));
+  run();
+  setInterval(run, 30 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') run();
+  });
 }

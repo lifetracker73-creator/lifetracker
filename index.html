@@ -402,6 +402,11 @@
     import('./core/findout.js')
       .then(({ startFindOut }) => startFindOut())
       .catch((err) => console.error(err));
+
+    // 🌸 Period tracker (PER-5): "expected in 2 days" and the daily pill reminder.
+    import('./core/cycle.js')
+      .then(({ startPeriodReminders }) => startPeriodReminders())
+      .catch((err) => console.error(err));
   </script>
 </body>
 </html>

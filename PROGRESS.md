@@ -2380,3 +2380,37 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - 🩺 Medical log visits on the calendar moved to PER-5 (with the visit-type choice in ⚙️ Settings), as agreed.
 - After tapping a day, the "How are you?" heading sits just under the top bar; the day picker is in view.
+
+## PER-5: 🔔 Reminders, ⚙️ Settings and 🩺 visits on the calendar (1 Dec 2026)
+**Built**
+- ⚙️ Settings tab (was "Coming soon"), each change saves straight away:
+  - 🌸 "Period expected in 2 days" reminder (Yes to start).
+  - 💊 Daily pill reminder (No to start), its time (21:00 to start) and "Last ticked: …".
+  - A line about phone notifications, with a "🔔 Turn on phone notifications" button while they're off. Turning a
+    reminder on also asks for them.
+  - 🩺 Which Medical log visit type shows on the calendar (None or any type). A type with "gyn" in its name is
+    picked for you until you choose. If the Medical log was never opened, a line says to open it once.
+- 🌸 "Period expected in ~2 days" (or tomorrow / today): checked when the app opens, every 30 seconds while open and
+  when you come back to it. Once per cycle. Quiet with no periods, during a period, when late, or after a 90+ day gap.
+  Phone notification if allowed, otherwise a banner; tap opens 📊 Cycles.
+- 💊 Pill: from the chosen time, if today isn't ticked, a phone notification once a day (if allowed) and a banner
+  in the app with a 1-tap "✓ Taken". The Home 🌸 card has "💊 Pill · ✓ Taken" all day while the reminder is on
+  (then "💊 Pill taken today ✓"). Ticking shows a toast with Undo, closes the banner and updates the Home card.
+- 🗓️ Calendar: days with a visit of the chosen type get 🩺 (plus a line in the key). Tapping one says what it is and
+  shows "🩺 Open visit" (and "Log this day" for past days and today). "Open visit" opens that visit in 🩺 Medical
+  log, ready to see or change (new link `#/medical/visit/<id>`).
+- Saved data: no storage upgrade and no change to entries. New `period` settings row (never synced): the SPEC fields
+  `expectReminder`, `pillReminder`, `pillTime`, `pillTaken`, `gynaeTypeId`, plus two small ones so reminders don't
+  repeat: `expectNotifiedFor` (start date of the cycle already reminded about) and `pillNudged` (last day the pill
+  notification went off).
+- Files: changed `core/cycle.js`, `period/index.js`, `core/home.js`, `medical/index.js`, `index.html`,
+  `sw.js` (CACHE_VERSION 41). No new files.
+- Checked at 360px on a blank test copy with fake data (wiped afterwards): both banners on opening, no repeat of the
+  expected reminder, "✓ Taken" on Home (card updates, banner closes, Undo), Settings tab values and auto-picked type,
+  🩺 only for the chosen type (Nov and Dec), "Open visit" opens the visit, 44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- Like Tasks, reminders can't arrive while the app is fully closed; they show as a banner when it's next opened.
+- The phone notification for the pill has no "Taken" button of its own; tap it to open the app and tick on Home.
+- After "Open visit", the top of the visit form can sit under the top bar; scroll up a little to see the date.
+- Not yet hidden by discreet mode or the PIN lock (PRIV-3 / PRIV-4).

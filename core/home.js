@@ -306,8 +306,29 @@ async function period(day) {
     });
     box.append(el('div', { className: 'btn-row today-card__actions flow-row', role: 'group', 'aria-label': 'Flow today' }, flows));
   }
+  // PER-5: 💊 daily pill: 1-tap "✓ Taken" all day while the reminder is on (Undo in the toast).
+  const ps = await cycle.loadSettings();
+  if (ps.pillReminder) {
+    const done = ps.pillTaken === day;
+    const pill = button({
+      label: done ? '💊 Pill taken today ✓' : '💊 Pill · ✓ Taken',
+      variant: 'secondary', block: true,
+      ariaLabel: done ? 'Pill taken today' : 'Mark today’s pill as taken',
+      onClick: done ? () => {} : () => cycle.tapTaken(day),
+    });
+    pill.disabled = done;
+    box.append(el('div', { className: 'btn-row today-card__actions' }, [pill]));
+  }
   return box;
 }
+
+// PER-5: when the pill is ticked (or undone) from the banner or the card, redraw the 🌸 card if it's on screen.
+cycle.onPillChange(async () => {
+  const old = document.querySelector('.today-card--actions.mod-period');
+  if (!old) return;
+  const fresh = await period(today());
+  document.querySelector('.today-card--actions.mod-period')?.replaceWith(fresh);
+});
 
 const BUILDERS = { water, sleep, food, money, tasks, gym, findout, skincare, period };
 
