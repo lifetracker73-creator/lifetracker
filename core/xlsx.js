@@ -32,6 +32,7 @@ export const PALETTE = {
   gym: 'FFFFB9A3',
   findout: 'FFB5E6DF',
   skincare: 'FFECDCC8',
+  period: 'FFECD0E6',
 };
 
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

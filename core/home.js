@@ -2,11 +2,12 @@
 // Everything is worked out from saved data; nothing new is stored.
 import { el, badge, card, button, modules, progressBar, toast } from './ui.js';
 import { list, listByDate, listByDateRange, getSettings } from './storage.js';
-import { today, formatTime, sleepMinutes, formatDuration, addDays, daysBetween, dateRange, monthStart, currentHour, weekStart } from './dates.js';
+import { today, formatTime, sleepMinutes, formatDuration, addDays, daysBetween, dateRange, monthStart, currentHour, weekStart, formatDate } from './dates.js';
 import { barChart } from './charts.js';
 import { formatMl, formatMoney, formatNumber, formatG, formatKg } from './format.js';
 import * as fo from './findout.js';
 import * as skin from './skincare.js';
+import * as cycle from './cycle.js';
 
 const WATER_DEFAULTS = { dailyGoalMl: 2500 };
 const FOOD_DEFAULT_TARGETS = { kcal: 2000, proteinG: 60 };
@@ -227,7 +228,60 @@ async function skincare(day) {
   return box;
 }
 
-const BUILDERS = { water, sleep, food, money, tasks, gym, findout, skincare };
+// PER-1: 🌸 Period tracker: the same card look, plus the 1-tap "🌸 Period started" / "Period ended" (Undo).
+async function period(day) {
+  const periods = await cycle.loadPeriods();
+  const action = cycle.todayAction(periods, day);
+  const current = cycle.ongoing(periods);
+  let main = 'No periods logged yet';
+  let sub = 'Tap “Period started” when it begins 🌸';
+  if (current) {
+    main = `Day ${cycle.periodLength(current, day)} of your period`;
+    sub = `Started ${formatDate(current.startDate)}`;
+  } else if (periods.length) {
+    const last = periods[0];
+    main = action === 'endedToday' ? 'Your period ended today ✓' : `Last period started ${formatDate(last.startDate)}`;
+    sub = `${cycle.periodWords(last, day).range} · ${cycle.periodWords(last, day).length}`;
+  }
+  const box = el('div', { className: 'card today-card today-card--actions mod-period' });
+  const top = todayCard('period', { main, sub, empty: !periods.length });
+  top.className = 'today-card__open';
+  top.querySelector('.today-card__bar-space')?.remove();
+  // Redraw whichever Period card is on screen now (an earlier tap may already have replaced this one).
+  const redraw = async () => {
+    const fresh = await period(day);
+    document.querySelector('.today-card--actions.mod-period')?.replaceWith(fresh);
+  };
+  let tap;
+  if (action === 'end') {
+    tap = button({
+      label: 'Period ended', variant: 'primary', block: true,
+      onClick: async () => {
+        const res = await cycle.endPeriod(day);
+        await redraw();
+        if (!res) return;
+        const n = cycle.periodLength(res.period, day);
+        toast({ message: `✓ Period ended · ${n} day${n === 1 ? '' : 's'}`, actionLabel: 'Undo', onAction: async () => { await res.undo(); await redraw(); } });
+      },
+    });
+  } else if (action === 'endedToday') {
+    tap = button({ label: '✓ Ended today', variant: 'secondary', block: true, onClick: () => { location.hash = '#/period'; } });
+  } else {
+    tap = button({
+      label: '🌸 Period started', variant: 'primary', block: true,
+      onClick: async () => {
+        const undo = await cycle.startPeriod(day);
+        await redraw();
+        if (!undo) return;
+        toast({ message: '🌸 Period started today', actionLabel: 'Undo', onAction: async () => { await undo(); await redraw(); } });
+      },
+    });
+  }
+  box.append(top, el('div', { className: 'btn-row today-card__actions' }, [tap]));
+  return box;
+}
+
+const BUILDERS = { water, sleep, food, money, tasks, gym, findout, skincare, period };
 
 /**
  * The "📅 Today" section: one card per module (water, sleep, food, money, tasks),
@@ -479,6 +533,13 @@ const TILE_STATS = {
     const n = (await list('skinProducts')).filter((p) => p.active !== false).length;
     return n ? `${n} product${n === 1 ? '' : 's'} in use` : '';
   },
+  // PER-1: 🌸 "Day 3 of period", or when the last one started.
+  async period(day) {
+    const periods = await cycle.loadPeriods();
+    const current = cycle.ongoing(periods);
+    if (current) return `Day ${cycle.periodLength(current, day)} of period`;
+    return periods.length ? `Last: ${formatDate(periods[0].startDate)}` : '';
+  },
 };
 
 /** Adds a live number under each module name on the home tiles. */
@@ -502,6 +563,7 @@ export function quickAdd(order) {
     water: 'water', sleep: 'sleep', weight: 'weight', food: 'food',
     money: 'expense', tasks: 'task', reading: 'book', medical: 'visit', gym: 'workout', findout: 'Find Out numbers',
     skincare: 'skincare product',
+    period: 'period',
   };
   const sheet = el('dialog', { className: 'sheet', 'aria-labelledby': 'quick-add-title' });
   const close = () => sheet.close();

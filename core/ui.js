@@ -32,6 +32,7 @@ export const modules = {
   gym: { emoji: '🏋️', label: 'Gym log' },
   findout: { emoji: '⏳', label: 'Find Out' },
   skincare: { emoji: '🧴', label: 'Skincare' },
+  period: { emoji: '🌸', label: 'Period tracker' },
 };
 
 /**

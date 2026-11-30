@@ -39,6 +39,8 @@ export const STORES = {
   skinProducts:    { dateField: null },   // SKN-1: 🧴 skincare products
   skinRoutines:    { dateField: 'date' }, // SKN-1: 🧴 AM / PM routine done (one per date + slot)
   skinChecks:      { dateField: 'date' }, // SKN-1: 🧴 skin check (one per date)
+  periods:         { dateField: 'startDate' }, // PER-1: 🌸 periods (start and end)
+  periodDays:      { dateField: 'date' },      // PER-1: 🌸 day log (one per date; filled from PER-2)
 };
 // SKN-1: the 📸 skin photos drawer (`skinPhotos`) is made by migration 10 but is on purpose NOT in STORES,
 // so nothing in it can ever go into the outbox, the Sheet, Excel or a backup. SKN-7 decides how it's used.
@@ -71,7 +73,8 @@ const migrations = [
     const v1 = { ...STORES, markers: { dateField: null }, reports: { dateField: 'date' } };
     // Drawers added by later versions are made by their own step below (on a new phone too).
     for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines',
-      'findoutProfile', 'findoutExpenses', 'findoutScreen', 'skinProducts', 'skinRoutines', 'skinChecks']) {
+      'findoutProfile', 'findoutExpenses', 'findoutScreen', 'skinProducts', 'skinRoutines', 'skinChecks',
+      'periods', 'periodDays']) {
       delete v1[later];
     }
     for (const [name, { dateField }] of Object.entries(v1)) {
@@ -160,7 +163,24 @@ const migrations = [
     db.createObjectStore('skinChecks', { keyPath: 'id' }).createIndex('date', 'date');
     db.createObjectStore('skinPhotos', { keyPath: 'id' }).createIndex('date', 'date');
   },
+  // Version 11 (PER-1, 1 Dec 2026): add drawers for 🌸 Period tracker (periods and day log).
+  // Existing data is not touched. If privacy switches were already saved, the Period tracker is added
+  // to the ☁️ and 📊 OFF lists, so it starts OFF there too (nothing of it goes to Google or Excel).
+  (db, tx) => {
+    db.createObjectStore('periods', { keyPath: 'id' }).createIndex('date', 'startDate');
+    db.createObjectStore('periodDays', { keyPath: 'id' }).createIndex('date', 'date');
+    const settings = tx.objectStore(SETTINGS);
+    const req = settings.get('privacy');
+    req.onsuccess = () => { if (req.result) settings.put(periodStartsOff(req.result)); };
+  },
 ];
+
+// PER-1: a saved "privacy" settings row with the 🌸 Period tracker switched OFF for Google and Excel.
+// Used once by migration 11, and when restoring a backup made before the Period tracker existed.
+function periodStartsOff(row) {
+  const addOff = (names) => [...new Set([...(Array.isArray(names) ? names : []), 'period'])];
+  return { ...row, sheetOff: addOff(row.sheetOff), excelOff: addOff(row.excelOff) };
+}
 
 export const DB_VERSION = migrations.length;
 
@@ -604,7 +624,11 @@ export async function importAll(backup) {
   const settingsStore = tx.objectStore(SETTINGS);
   const sync = await done(settingsStore.get('sync'));
   settingsStore.clear();
-  for (const row of backup.settings ?? []) if (row.module !== 'sync') settingsStore.put(row);
+  for (const row of backup.settings ?? []) {
+    if (row.module === 'sync') continue;
+    // PER-1: a backup from before the Period tracker: it starts OFF for Google and Excel, as on a new phone.
+    settingsStore.put(row.module === 'privacy' && backup.dbVersion < 11 ? periodStartsOff(row) : row);
+  }
   if (sync) settingsStore.put(sync);
   const filesStore = tx.objectStore(FILES);
   // PRIV-2: 📸 skin photos aren't in backups, so the ones already on this phone are kept.

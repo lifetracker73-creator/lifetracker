@@ -2263,3 +2263,42 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Products already in use when ratings began get that day as their start date, so they never show here (no "before"
   ratings). The watch works for products started after a few weeks of skin checks.
 - Not on the Home card (not asked for in the spec).
+
+## PER-1: 🌸 Period tracker screen and one-tap "Period started / ended" (1 Dec 2026)
+**Built**
+- New 🌸 Period tracker section with its own soft mauve colour (light, dark and Serious themes) and four tabs:
+  ☀️ Today, 🗓️ Calendar, 📊 Cycles, ⚙️ Settings. Calendar, Cycles and Settings show a friendly "coming soon" note
+  for now (PER-4, PER-3, PER-5).
+- ☀️ Today: one tap "🌸 Period started" (Undo). During a period it shows "🌸 Day 3 of your period · Started …" and a
+  one-tap "Period ended" (Undo). If a period ended today it says so (no second "started" the same day).
+- The estimate note from SPEC is always shown on ☀️ Today ("Predictions are estimates. Don't rely on them for
+  contraception…").
+- Your periods: list, newest first ("3 Nov 2026 → 7 Nov 2026 · 5 days", "1 Dec 2026 → still going · Day 1 so far").
+  Tap one to change its dates or delete it; 🗑️ deletes with Undo. "Add a past period" (start, and end or empty if
+  still going). Checks: no future dates, end not before start, no overlaps, only one period still going, and only
+  the latest period can be left without an end.
+- Home: 🌸 tile ("Day 1 of period" / "Last: 3 Nov 2026") and a Today card with the same one-tap
+  "🌸 Period started" / "Period ended" (Undo). Also in the Customise menu / More list, Quick add ("Add period") and
+  the buddy ("… is here for you 🌸").
+- Privacy: new "Period tracker" row in Settings → 🔒 Privacy with ☁️ and 📊 both **OFF** to start. When ☁️ is
+  turned ON, entries go to a new "Cycle" Sheet tab (Type = Period; Day log from PER-2), made only when its first row
+  arrives. When 📊 is ON, the Excel file gets a "Cycle" sheet in the mauve colour. Backup and restore include it.
+- Saved data: storage upgrade (version 11) adds two drawers, `periods` (`startDate`, `endDate`, '' while still
+  going) and `periodDays` (empty until PER-2). Existing data is not touched (checked by upgrading a test copy made
+  with the old version). The same upgrade adds "period" to the saved privacy OFF lists (if any were saved), and
+  restoring a backup made before this version does the same, so the Period tracker always starts OFF. No new
+  settings fields.
+- Files: new `core/cycle.js` (period rules shared by the screen and Home; PER-3 adds the calculations here) and
+  `period/index.js`; changed `core/storage.js`, `core/sync.js`, `core/ui.js`, `core/home.js`, `core/buddy.js`,
+  `core/backup.js`, `core/xlsx.js`, `core/styles.css`, `google-apps-script/Code.gs`, `sw.js` (CACHE_VERSION 37),
+  `.gitignore` (allows the `period/` folder).
+- Checked at 360px in light and dark mode on a blank test copy with fake dates (wiped afterwards): start / end on
+  Home and on the screen with Undo, every form check, change and delete with Undo, privacy OFF by default (also
+  after upgrading and after restoring an older backup), no Cycle sheet in Excel while OFF and the right rows when
+  ON, 44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- Paste the new Code.gs into Google once after the next "release" (only matters if you ever turn ☁️ ON for the
+  Period tracker).
+- A period left "still going" by mistake keeps counting days until you tap "Period ended" or edit its dates.
+- Not yet locked by PIN or hidden by discreet mode (PRIV-3 / PRIV-4).

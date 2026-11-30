@@ -222,7 +222,7 @@ export function buddy({ size = 72, mood = 'idle', outfit = '', face = 'calm', cl
 }
 
 /** The module shown on screen now ('food' for "#/food/…"), or '' on Home and Settings. */
-const MODULE_KEYS = ['water', 'sleep', 'weight', 'food', 'money', 'tasks', 'reading', 'medical', 'gym', 'findout', 'skincare'];
+const MODULE_KEYS = ['water', 'sleep', 'weight', 'food', 'money', 'tasks', 'reading', 'medical', 'gym', 'findout', 'skincare', 'period'];
 export function screenModule() {
   const key = location.hash.replace(/^#\/?/, '').split('/')[0];
   return MODULE_KEYS.includes(key) ? key : '';
@@ -269,6 +269,7 @@ const SCREEN_START = {
   gym: ['content', '{name} is ready to sweat with you 🏋️'],
   findout: ['content', '{name} is curious with you ⏳'],
   skincare: ['content', '{name} is glowing with you 🧴'],
+  period: ['content', '{name} is here for you 🌸'],
 };
 
 let active = null; // { module, friend, say, line }

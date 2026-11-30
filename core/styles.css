@@ -81,6 +81,7 @@
   --accent-gym: #ffb9a3;      /* soft coral */
   --accent-findout: #b5e6df;  /* soft teal */
   --accent-skincare: #ecdcc8; /* soft latte / cream */
+  --accent-period: #ecd0e6;   /* soft mauve */
 
   /* 🍄 Buddy (REFINE-2): same soft pastels in light and dark mode */
   --buddy-body: #fff3e2;         /* cream */
@@ -203,6 +204,7 @@
     --accent-gym: #e6a793;
     --accent-findout: #a0cfc8;
     --accent-skincare: #d6c6b2;
+    --accent-period: #d4b8ce;
     --color-primary: #bcaae6;
 }
 :root[data-theme="ocean"][data-mode="dark"] {
@@ -280,6 +282,7 @@
   --accent-gym: #c3c9d1;
   --accent-findout: #c3c9d1;
   --accent-skincare: #c3c9d1;
+  --accent-period: #c3c9d1;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
@@ -331,6 +334,7 @@
 .mod-gym { --accent: var(--accent-gym); }
 .mod-findout { --accent: var(--accent-findout); }
 .mod-skincare { --accent: var(--accent-skincare); }
+.mod-period { --accent: var(--accent-period); }
 
 /* Base */
 *,
@@ -967,6 +971,10 @@ textarea.input {
 .today-card__warn { display: flex; align-items: center; min-height: 44px; text-decoration: none; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .skin-streak { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
 .skin-stats p { margin: 0; }
+
+/* PER-1: 🌸 Period tracker: the "Day 3 of your period" line and the estimate note. */
+.period-now { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
+.period-note { margin: 0; }
 
 .install-slot:empty {
   display: none;

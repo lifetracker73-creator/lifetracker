@@ -44,6 +44,8 @@ const TABS = {
   skinProducts: ['Skincare', 'Product'],             // SKN-1
   skinRoutines: ['Skincare', 'Routine'],             // SKN-1 (filled from SKN-2)
   skinChecks: ['Skincare', 'Skin check'],            // SKN-1 (filled from SKN-3)
+  periods: ['Cycle', 'Period'],                      // PER-1 (only when its ☁️ switch is ON)
+  periodDays: ['Cycle', 'Day log'],                  // PER-1 (filled from PER-2)
 };
 
 // SKN-1: 🧴 Skincare words for the Sheet and Excel.
@@ -302,10 +304,12 @@ export const SECTIONS = {
   gym: ['gymSessions', 'gymSets', 'gymExercises', 'gymRoutines'],
   findout: ['findoutProfile', 'findoutExpenses', 'findoutScreen'],
   skincare: ['skinProducts', 'skinRoutines', 'skinChecks'], // SKN-1 (📸 skin photos are never synced)
+  period: ['periods', 'periodDays'],                         // PER-1 (☁️ and 📊 start OFF)
 };
 
-// Sections whose Google Sheet switch starts OFF (none yet; the Period tracker will be the first).
-const SHEET_OFF_DEFAULT = [];
+// Sections whose Google Sheet switch starts OFF. PER-1: an already-saved privacy row gets 'period'
+// added by storage migration 11, so the Period tracker starts OFF there too.
+const SHEET_OFF_DEFAULT = ['period'];
 
 /** Sections whose Google Sheet switch is OFF, e.g. ['medical']. Saved in the "privacy" settings row (never synced). */
 export async function sheetOffSections() {
@@ -340,8 +344,8 @@ export async function setSectionSheet(key, on) {
 
 // ---------- 📊 privacy: which sections go into "Export to Excel" (PRIV-2) ----------
 
-// Sections whose Excel switch starts OFF (none yet; the Period tracker will be the first).
-const EXCEL_OFF_DEFAULT = [];
+// Sections whose Excel switch starts OFF (PER-1: the Period tracker; see SHEET_OFF_DEFAULT).
+const EXCEL_OFF_DEFAULT = ['period'];
 
 /** Sections left out of "Export to Excel", e.g. ['medical']. Saved in the "privacy" settings row. */
 export async function excelOffSections() {

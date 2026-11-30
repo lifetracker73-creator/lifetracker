@@ -52,6 +52,7 @@ const WHAT = [
   ['findoutScreen', '⏳ Screen time updates'],
   ['skinProducts', '🧴 Skincare products'], ['skinRoutines', '🧴 Skincare routines done'],
   ['skinChecks', '🧴 Skin checks'],
+  ['periods', '🌸 Periods'], ['periodDays', '🌸 Period day logs'],
 ];
 
 // Excel tab colour for each Sheet tab (the module's pastel).
@@ -60,6 +61,7 @@ const TAB_FILL = {
   Tasks: 'tasks', Reading: 'reading', 'Medical log': 'medical', 'Gym log': 'gym',
   'Find Out - Profile': 'findout', 'Find Out - Expenses': 'findout', 'Find Out - Screen time': 'findout',
   Skincare: 'skincare',
+  Cycle: 'period',
 };
 
 function sizeText(bytes) {
