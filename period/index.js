@@ -8,7 +8,9 @@
 // mood and a note. Each tap saves.
 // PER-4: 🗓️ Calendar: month grid with period days, logged days, expected period and fertile window (estimates).
 // Tapping a past day or today opens ☀️ Today with that day picked; a future day just says what's expected there.
+// PER-6: 📊 Cycles: "Export for my doctor" (range, Excel file, printable page for PDF).
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
+import { makeXlsx, saveFile } from '../core/xlsx.js';
 import { today, formatDate, addDays, addMonths, monthStart, monthEnd, weekStart, dateRange, formatMonth, formatTime } from '../core/dates.js';
 import {
   ESTIMATE_NOTE, loadPeriods, ongoing, todayAction, periodLength, periodWords, startPeriod, endPeriod,
@@ -16,6 +18,7 @@ import {
   FLOWS, SYMPTOMS, MOODS, MAX_DAY_NOTE, flowInfo, moodInfo, symptomList, getDayLog, saveDayLog, dayLogWords,
   cycleStats, phaseOn, nextWords, PHASES, dayLogsBetween, estimates, dayMarks,
   loadSettings, saveSettingsValues, visitTypes, gynaeType, visitsBetween,
+  REPORT_RANGES, doctorReport,
 } from '../core/cycle.js';
 import { notificationState, askPermission } from '../core/notify.js';
 
@@ -32,7 +35,7 @@ export async function render(root, { path = [] } = {}) {
     return b;
   });
   const body = el('div', { className: 'stack' });
-  page.append(el('div', { className: 'btn-row btn-row--grid', role: 'group', 'aria-label': 'Period tracker view' }, buttons), body);
+  page.append(el('div', { className: 'btn-row btn-row--grid no-print', role: 'group', 'aria-label': 'Period tracker view' }, buttons), body);
 
   let ticket = 0;
   // PER-4: `opts` carries a day picked on the Calendar (or a month to show); a tab can set args.focus to scroll after drawing.
@@ -330,7 +333,12 @@ function pillRow(items, picked, onToggle) {
 // This cycle (day, phase, next period, fertile window), averages, a gentle note if irregular, and past cycles.
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
-async function cyclesTab() {
+async function cyclesTab(opts = {}) {
+  // PER-6: the printable doctor page shows in place of the Cycles tab.
+  if (opts.report) {
+    opts.focus = () => window.scrollTo(0, 0);
+    return reportPage(opts.report, opts.openTab);
+  }
   const periods = await loadPeriods();
   const note = card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] });
   if (!periods.length) {
@@ -387,8 +395,135 @@ async function cyclesTab() {
     ...(s.irregular ? [card({ title: 'A gentle note 💗', module: 'period', children: [el('p', { className: 'period-note', text:
       `Your cycles look a bit irregular: ${s.reasons.join('; ')}. That can happen for lots of reasons, but it’s worth mentioning to a doctor.` })] })] : []),
     card({ title: 'Past cycles', module: 'period', children: [past] }),
+    exportCard(opts.range || '6', opts.openTab),
     note,
   ];
+}
+
+// ---------- 🩺 Export for my doctor (PER-6) ----------
+// Works whatever the 📊 Excel switch says, because it's started by hand. Nothing is sent anywhere.
+function exportCard(range, openTab) {
+  const pick = input({ label: 'Dates', type: 'select', value: range, options: REPORT_RANGES });
+  const excel = button({ label: '📊 Excel file', variant: 'primary', onClick: async () => {
+    const rep = await doctorReport(pick.input.value);
+    saveFile(reportXlsx(rep), `lifetracker-cycle-report-${rep.to}.xlsx`);
+    toast({ message: '📊 Cycle report saved to your Downloads' });
+  } });
+  const print = button({ label: '🖨️ Printable page (PDF)', variant: 'secondary', onClick: () => {
+    openTab('cycles', { report: pick.input.value });
+  } });
+  return card({ title: 'Export for my doctor', module: 'period', children: [el('div', { className: 'stack' }, [
+    el('p', { className: 'muted', text: 'Your cycles, averages and day log, to show or send to your doctor. It stays on your phone until you share it.' }),
+    pick,
+    el('div', { className: 'btn-row' }, [excel, print]),
+  ])] });
+}
+
+const daysOrNone = (n, none = '—') => (n === null ? none : days(n));
+const rangeWords = (rep) => `${formatDate(rep.from)} → ${formatDate(rep.to)}`;
+
+/** Summary lines [label, value], the same for the Excel file and the printable page. */
+function summaryLines(rep) {
+  const notYet = 'Not enough data yet (needs 2)';
+  return [
+    ['Dates', rangeWords(rep)],
+    ['Made on', formatDate(today())],
+    ['Periods logged', String(rep.periodCount)],
+    ['Cycles counted', String(rep.cycleCount)],
+    ['Average cycle', daysOrNone(rep.avgCycle, notYet)],
+    ['Average period', daysOrNone(rep.avgPeriod, notYet)],
+    ['Shortest cycle', daysOrNone(rep.shortest)],
+    ['Longest cycle', daysOrNone(rep.longest)],
+    ...(rep.gaps ? [['Long gaps (not counted)', `${rep.gaps} (over 90 days, maybe not logged)`]] : []),
+    ['Irregular?', rep.reasons.length ? `Yes: ${rep.reasons.join('; ')}` : 'No'],
+  ];
+}
+
+/** One row per period, oldest first: [start, end, period length, cycle length, note]. */
+function cycleRows(rep) {
+  return rep.periods.map((r) => [
+    r.startDate,
+    r.endDate,
+    r.periodLength,
+    r.cycleLength,
+    r.gap ? 'Gap? Not counted in averages' : !r.endDate ? 'Still going' : r.cycleLength === null ? 'Latest period' : '',
+  ]);
+}
+
+const CYCLE_HEAD = ['Start', 'End', 'Period (days)', 'Cycle (days)', 'Note'];
+const LOG_HEAD = ['Date', 'Flow', 'Symptoms', 'Mood', 'Note'];
+
+function reportXlsx(rep) {
+  const head = (names) => names.map((v) => ({ v, s: { bold: true, fill: 'period' } }));
+  const date = (v) => (v ? { v, s: { num: 'date', align: 'left' } } : null);
+  const text = (v) => (v ? { v, s: { align: 'left', wrap: true } } : null);
+  const none = (msg) => [{ v: msg, s: { italic: true, color: 'muted' } }];
+
+  const summary = [
+    [{ v: '🌸 Cycle report', s: { bold: true, size: 16, fill: 'period' } }, { v: '', s: { fill: 'period' } }],
+    ...summaryLines(rep).map(([k, v]) => [{ v: k, s: { bold: true } }, text(v)]),
+    [],
+    [{ v: 'Please note', s: { bold: true } }, { v: ESTIMATE_NOTE, s: { italic: true, wrap: true, align: 'left' } }],
+  ];
+  const noteRow = summary.length - 1;
+
+  const cycles = rep.periods.length
+    ? cycleRows(rep).map(([s, e, pl, cl, n]) => [date(s), e ? date(e) : text('Still going'), pl, cl, text(n)])
+    : [none('No periods in these dates')];
+  const logs = rep.logs.length
+    ? rep.logs.map((d) => [date(d.date), text(d.flow), text(d.symptoms), text(d.mood), text(d.note)])
+    : [none('No days logged in these dates')];
+
+  return makeXlsx([
+    { name: 'Summary', cols: [24, 60], rows: summary, merges: ['A1:B1'], heights: { 0: 30, [noteRow]: 64 }, gridLines: false },
+    {
+      name: 'Cycles', cols: [14, 14, 14, 14, 30], rows: [head(CYCLE_HEAD), ...cycles], frozenRows: 1,
+      filter: rep.periods.length ? `A1:E${cycles.length + 1}` : undefined,
+    },
+    {
+      name: 'Daily log', cols: [14, 10, 32, 12, 50], rows: [head(LOG_HEAD), ...logs], frozenRows: 1,
+      filter: rep.logs.length ? `A1:E${logs.length + 1}` : undefined,
+    },
+  ]);
+}
+
+/** A simple table for the printable page. `rows` are lists of text. */
+function reportTable(headings, rows, emptyText) {
+  if (!rows.length) return el('p', { className: 'muted', text: emptyText });
+  return el('div', { className: 'report-table__wrap' }, [el('table', { className: 'report-table' }, [
+    el('thead', {}, [el('tr', {}, headings.map((h) => el('th', { scope: 'col', text: h })))]),
+    el('tbody', {}, rows.map((r) => el('tr', {}, r.map((v) => el('td', { text: v ?? '' }))))),
+  ])]);
+}
+
+// The printable page: the same three parts as the Excel file. Buttons and app bars are hidden when printing.
+async function reportPage(range, openTab) {
+  const rep = await doctorReport(range);
+  const back = button({ label: '◀ Back', variant: 'secondary', onClick: () => openTab('cycles', { range }) });
+  const print = button({ label: '🖨️ Print / Save as PDF', variant: 'primary', onClick: () => window.print() });
+  const iosApp = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    && (navigator.standalone || window.matchMedia('(display-mode: standalone)').matches);
+  const controls = card({ module: 'period', className: 'no-print', children: [el('div', { className: 'stack' }, [
+    el('div', { className: 'btn-row' }, [back, print]),
+    el('p', { className: 'muted', text: 'Opens your phone’s Print screen. Pick “Save as PDF” to keep a PDF you can share.' }),
+    iosApp ? el('p', { className: 'muted', text: 'On iPhone, if nothing happens: open the app in Safari, then print from there.' }) : null,
+  ])] });
+
+  const summary = el('table', { className: 'report-table report-table--summary' }, [el('tbody', {},
+    summaryLines(rep).map(([k, v]) => el('tr', {}, [el('th', { scope: 'row', text: k }), el('td', { text: v })])))]);
+  const cycles = reportTable(CYCLE_HEAD, cycleRows(rep).map(([s, e, pl, cl, n]) => [
+    formatDate(s), e ? formatDate(e) : 'Still going', pl ?? '', cl ?? '', n,
+  ]), 'No periods in these dates.');
+  const logs = reportTable(LOG_HEAD, rep.logs.map((d) => [formatDate(d.date), d.flow, d.symptoms, d.mood, d.note]),
+    'No days logged in these dates.');
+
+  const report = el('div', { className: 'print-report stack' }, [
+    card({ title: 'Cycle report', module: 'period', children: [summary] }),
+    card({ title: 'Cycles', module: 'period', children: [cycles] }),
+    card({ title: 'Daily log', module: 'period', children: [logs] }),
+    card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
+  ]);
+  return [controls, report];
 }
 
 // ---------- 🗓️ Calendar (PER-4) ----------

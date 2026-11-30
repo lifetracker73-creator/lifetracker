@@ -2414,3 +2414,32 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - The phone notification for the pill has no "Taken" button of its own; tap it to open the app and tick on Home.
 - After "Open visit", the top of the visit form can sit under the top bar; scroll up a little to see the date.
 - Not yet hidden by discreet mode or the PIN lock (PRIV-3 / PRIV-4).
+
+## PER-6: 🩺 Export for my doctor (1 Dec 2026)
+**Built**
+- 📊 Cycles tab has a new "Export for my doctor" card (just above the estimate note): **Dates** (Last 6 months to start,
+  Last 12 months, All) and two buttons. Both work whatever the 📊 Excel switch says, because you start them yourself.
+  Nothing is sent anywhere; the file only lands on your phone.
+- **📊 Excel file** (`lifetracker-cycle-report-<date>.xlsx`, no name in it), in the mauve colour:
+  - **Summary:** dates, made on, periods logged, cycles counted, average cycle and period, shortest and longest cycle,
+    long gaps (only if any), irregular yes/no with the reasons, and the "Predictions are estimates…" note.
+  - **Cycles:** one row per period, oldest first: start, end ("Still going"), period days, cycle days, note
+    ("Gap? Not counted in averages", "Latest period").
+  - **Daily log:** date, flow, symptoms, mood (e.g. "😢 Sad"), note.
+- **🖨️ Printable page (PDF):** the same three parts as tables, with "◀ Back" and "🖨️ Print / Save as PDF" (opens the
+  phone's Print screen). When printing, only the report shows, white with dark text even in dark mode; the top bar,
+  menu, buddy and buttons are hidden. On a phone the tables slide sideways inside their card; only notes wrap.
+  On an iPhone with the app on the Home Screen, a line says to open it in Safari if Print does nothing.
+- Numbers: a period counts if it started in the chosen dates. Averages use **every** cycle in those dates (not just
+  the last 6, as agreed), need 2 to show, and leave out gaps over 90 days. The irregular check is the same one the
+  Cycles tab uses (now shared, so both always agree).
+- Saved data: nothing new, no storage upgrade, no settings.
+- Files: changed `core/cycle.js`, `period/index.js`, `core/styles.css`, `sw.js` (CACHE_VERSION 42). No new files.
+- Checked at 360px in dark mode on a blank test copy with fake data (wiped afterwards): numbers for all three ranges
+  (incl. a gap and an irregular year), Excel file with 3 correct sheets and toast, printable page, print look (white,
+  bars hidden), Back keeps the chosen dates, Cycles tab unchanged, 44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- The real Print screen couldn't be opened in the test browser; the print look was checked by switching on the print
+  rules. Try "Save as PDF" once on your phone.
+- Not yet hidden by the PIN lock (PRIV-3).

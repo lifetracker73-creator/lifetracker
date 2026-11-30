@@ -1027,6 +1027,52 @@ textarea.input {
 .cal-swatch.is-expected { border: 2px dashed var(--color-text-muted); }
 .cal-swatch.is-fertile { background: var(--color-surface-2); }
 .cal-swatch.is-today { box-shadow: inset 0 0 0 2px var(--color-text); }
+
+/* PER-6: 🩺 doctor report tables. Scroll sideways inside the card on a small phone; text wraps. */
+.report-table__wrap { overflow-x: auto; border-radius: var(--radius-md); }
+.report-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 var(--space-1);
+  font-size: var(--font-size-sm);
+}
+.report-table th, .report-table td {
+  padding: var(--space-2);
+  background: var(--color-surface-2);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.report-table thead th { background: var(--accent, var(--color-primary)); color: var(--color-on-accent); }
+.report-table tr > :first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.report-table tr > :last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+/* Only the notes wrap (and the summary values). */
+.report-table td:last-child { white-space: normal; min-width: 10em; overflow-wrap: anywhere; }
+.report-table--summary th { width: 40%; font-weight: var(--font-weight-bold); white-space: normal; }
+.report-table--summary td:last-child { min-width: 0; }
+
+/* PER-6: printing (phone's Print → "Save as PDF"). Only the report shows, on white with dark ink, in any theme. */
+@media print {
+  @page { margin: 12mm; }
+  .app-header, .bottom-nav, .buddy-card, .no-print, .toast, .update-banner, .notify-banner, dialog { display: none !important; }
+  html, body { background: #ffffff !important; }
+  .app-main { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .print-report {
+    --color-surface: #ffffff;
+    --color-surface-2: #f6f1fb;
+    --color-text: #2f2a3d;
+    --color-text-muted: #6b6480;
+    --color-on-accent: #2a2340;
+    --accent: #ecd0e6;
+    color: var(--color-text);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-report .card { box-shadow: none; padding: 0 0 var(--space-3); background: #ffffff; }
+  .report-table__wrap { overflow: visible; }
+  .report-table thead { display: table-header-group; }
+  .report-table tr { break-inside: avoid; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .cal-day:active { transform: scale(0.94); transition: transform 0.1s ease; }
 }

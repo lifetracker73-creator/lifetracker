@@ -4,12 +4,13 @@
 // PER-3: the cycle calculations (averages, predictions, cycle day and phase, irregular flag), so Skincare can use them too.
 // PER-4: what the 🗓️ Calendar shows on each day (period, expected period, fertile window, logged).
 // PER-5: settings, the "expected in 2 days" and daily pill reminders, and 🩺 Medical log visits for the calendar.
+// PER-6: the numbers for "Export for my doctor" (a chosen range; averages over every cycle in it).
 import { list, listByDate, listByDateRange, add, update, remove, restore, getSettings, saveSettings } from './storage.js';
-import { today, daysBetween, formatDate, addDays, nowTime, formatTime } from './dates.js';
+import { today, daysBetween, formatDate, addDays, addMonths, nowTime, formatTime } from './dates.js';
 import { notificationState, notify, showBanner } from './notify.js';
 import { toast } from './ui.js';
 
-/** Always shown on the Today tab (and later the Calendar and doctor export). */
+/** Always shown on the Today tab, the Calendar and the doctor export. */
 export const ESTIMATE_NOTE = 'Predictions are estimates. Don’t rely on them for contraception. See a doctor if your '
   + 'cycles are very irregular, shorter than 21 days, longer than 35 days, or your period lasts more than 7 days.';
 
@@ -196,6 +197,26 @@ export const PHASES = {
 const average = (nums) => Math.round(nums.reduce((s, n) => s + n, 0) / nums.length);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/**
+ * Irregular flag (as in SPEC): cycles differ by more than 7 days, any cycle < 21 or > 35 days, or a period > 7 days.
+ * Takes cycle lengths and period lengths (gaps left out); gives the reasons in plain words (empty = regular).
+ * Used by the Cycles tab (last 6) and the doctor export (PER-6, the chosen range).
+ */
+function irregularReasons(counted, ended) {
+  const reasons = [];
+  if (counted.length >= 2) {
+    const spread = Math.max(...counted) - Math.min(...counted);
+    if (spread > 7) reasons.push(`your cycles differ by up to ${plural(spread, 'day')}`);
+  }
+  const short = counted.filter((n) => n < 21);
+  const long = counted.filter((n) => n > 35);
+  if (short.length) reasons.push(`${short.length === 1 ? 'a cycle was' : `${short.length} cycles were`} shorter than 21 days`);
+  if (long.length) reasons.push(`${long.length === 1 ? 'a cycle was' : `${long.length} cycles were`} longer than 35 days`);
+  const longPeriods = ended.filter((n) => n > 7).length;
+  if (longPeriods) reasons.push(`${longPeriods === 1 ? 'a period' : `${longPeriods} periods`} lasted more than 7 days`);
+  return reasons;
+}
+
 /** Every complete cycle, newest first: { startDate, nextStart, length, periodLength (null if not ended), gap }. */
 export function cycleList(periods) {
   const asc = [...periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -223,18 +244,7 @@ export function cycleStats(periods, day = today()) {
   const avgCycle = enoughCycles ? average(counted) : DEFAULT_CYCLE;
   const avgPeriod = enoughPeriods ? average(ended) : DEFAULT_PERIOD;
 
-  // Irregular flag (as in SPEC): cycles differ by more than 7 days, any cycle < 21 or > 35 days, or a period > 7 days.
-  const reasons = [];
-  if (counted.length >= 2) {
-    const spread = Math.max(...counted) - Math.min(...counted);
-    if (spread > 7) reasons.push(`your cycles differ by up to ${plural(spread, 'day')}`);
-  }
-  const short = counted.filter((n) => n < 21);
-  const long = counted.filter((n) => n > 35);
-  if (short.length) reasons.push(`${short.length === 1 ? 'a cycle was' : `${short.length} cycles were`} shorter than 21 days`);
-  if (long.length) reasons.push(`${long.length === 1 ? 'a cycle was' : `${long.length} cycles were`} longer than 35 days`);
-  const longPeriods = ended.filter((n) => n > 7).length;
-  if (longPeriods) reasons.push(`${longPeriods === 1 ? 'a period' : `${longPeriods} periods`} lasted more than 7 days`);
+  const reasons = irregularReasons(counted, ended);
 
   // Prediction: last start + average cycle. Not shown if the last start is so long ago it looks like a gap.
   let next = '';
@@ -444,4 +454,62 @@ export function startPeriodReminders() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') run();
   });
+}
+
+// ---------- Export for my doctor (PER-6) ----------
+export const REPORT_RANGES = [
+  { value: '6', label: 'Last 6 months' },
+  { value: '12', label: 'Last 12 months' },
+  { value: 'all', label: 'All' },
+];
+
+/**
+ * Everything the doctor export shows, for a range ('6', '12' or 'all'). A period counts if it started in the range.
+ * Averages use every cycle in the range (not just the last 6); gaps over 90 days are left out.
+ * { from, to, periods: [{ startDate, endDate, periodLength, cycleLength, gap }] (oldest first),
+ *   cycleCount, periodCount, avgCycle, avgPeriod (null until 2), shortest, longest, gaps, reasons,
+ *   logs: [{ date, flow, symptoms, mood, note }] in words, oldest first }
+ */
+export async function doctorReport(range, day = today()) {
+  const asc = (await loadPeriods()).reverse();
+  const allLogs = await list('periodDays');
+  const earliest = [...asc.map((p) => p.startDate), ...allLogs.map((d) => d.date)].sort()[0] || day;
+  const from = range === 'all' ? earliest : addMonths(day, -Number(range));
+  const rows = [];
+  asc.forEach((p, i) => {
+    if (p.startDate < from || p.startDate > day) return;
+    const next = asc[i + 1];
+    const cycleLength = next ? daysBetween(p.startDate, next.startDate) : null;
+    rows.push({
+      startDate: p.startDate, endDate: p.endDate || '', periodLength: p.endDate ? periodLength(p) : null,
+      cycleLength, gap: cycleLength !== null && cycleLength > GAP_DAYS,
+    });
+  });
+  const counted = rows.filter((r) => r.cycleLength !== null && !r.gap).map((r) => r.cycleLength);
+  const ended = rows.filter((r) => r.periodLength !== null).map((r) => r.periodLength);
+  const logs = allLogs
+    .filter((d) => d.date >= from && d.date <= day)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((d) => {
+      const set = new Set(d.symptoms || []);
+      const mood = moodInfo(d.mood);
+      return {
+        date: d.date,
+        flow: flowInfo(d.flow)?.word || '',
+        symptoms: SYMPTOMS.filter((s) => set.has(s.value)).map((s) => s.label).join(', '),
+        mood: mood ? `${mood.value} ${mood.word}` : '',
+        note: d.note || '',
+      };
+    });
+  return {
+    from, to: day, periods: rows,
+    cycleCount: counted.length, periodCount: rows.length,
+    avgCycle: counted.length >= 2 ? average(counted) : null,
+    avgPeriod: ended.length >= 2 ? average(ended) : null,
+    shortest: counted.length ? Math.min(...counted) : null,
+    longest: counted.length ? Math.max(...counted) : null,
+    gaps: rows.filter((r) => r.gap).length,
+    reasons: irregularReasons(counted, ended),
+    logs,
+  };
 }
