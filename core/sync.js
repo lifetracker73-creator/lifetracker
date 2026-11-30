@@ -58,6 +58,11 @@ const SKIN_DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'
 // SKN-3: skin check words.
 const SKIN_RATINGS = [[1, '😣 Bad'], [2, '😐 Okay'], [3, '🙂 Good'], [4, '😍 Great']];
 const SKIN_TAGS = [['acne', 'Acne'], ['dry', 'Dry'], ['oily', 'Oily'], ['redness', 'Redness'], ['glowing', 'Glowing']];
+// PER-2: 🌸 day log words.
+const PERIOD_FLOWS = [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']];
+const PERIOD_MOODS = [['😊', '😊 Happy'], ['😐', '😐 Okay'], ['😢', '😢 Sad'], ['😠', '😠 Cross']];
+const PERIOD_SYMPTOMS = [['cramps', 'Cramps'], ['bloating', 'Bloating'], ['headache', 'Headache'], ['backPain', 'Back pain'],
+  ['acne', 'Acne'], ['cravings', 'Cravings'], ['tiredness', 'Tiredness']];
 
 // Fields that point at another entry: shown in the Sheet by that entry's name.
 const LINKS = {
@@ -97,10 +102,17 @@ const STORE_FIELDS = {
   },
   skinRoutines: { slot: ['Morning / evening', 'skinWhen'], productIds: ['Products done'], skippedIds: ['Products skipped'] },
   skinChecks: { rating: ['Rating', 'skinRatings'], tags: null }, // SKN-3: tags get their own column in toRow()
+  // 🌸 Period day log (PER-2). Symptoms get their own column in toRow().
+  periodDays: { flow: ['Flow', 'periodFlows'], symptoms: null, mood: ['Mood', 'periodMoods'] },
 };
 
 // SKN-1: a product's days as "Every day" or "Mon, Wed, Fri". SKN-3: a skin check's tags as "Acne, Dry".
+// PER-2: a period day log's symptoms as "Cramps, Acne".
 function skinColumns(storeName, record) {
+  if (storeName === 'periodDays') { // PER-2: "Cramps, Back pain"
+    const picked = Array.isArray(record.symptoms) ? record.symptoms : [];
+    return [['Symptoms', PERIOD_SYMPTOMS.filter(([k]) => picked.includes(k)).map(([, w]) => w).join(', ')]];
+  }
   if (storeName === 'skinChecks') {
     const tags = Array.isArray(record.tags) ? record.tags : [];
     return [['Tags', SKIN_TAGS.filter(([k]) => tags.includes(k)).map(([, w]) => w).join(', ')]];
@@ -268,6 +280,8 @@ async function loadNames() {
   names.skinSteps = new Map(SKIN_STEPS);
   names.skinWhen = new Map(SKIN_WHEN);
   names.skinRatings = new Map(SKIN_RATINGS); // SKN-3
+  names.periodFlows = new Map(PERIOD_FLOWS); // PER-2
+  names.periodMoods = new Map(PERIOD_MOODS);
   return names;
 }
 

@@ -2302,3 +2302,30 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
   Period tracker).
 - A period left "still going" by mistake keeps counting days until you tap "Period ended" or edit its dates.
 - Not yet locked by PIN or hidden by discreet mode (PRIV-3 / PRIV-4).
+
+## PER-2: 🌸 Day log: flow, symptoms, mood and note (1 Dec 2026)
+**Built**
+- ☀️ Today has a new "How are you?" card with a **Day** picker (today to start; any past day can be picked, future
+  days go back to today). For the picked day:
+  - **Flow** (only on period days): 💧 Light · 💧💧 Medium · 💧💧💧 Heavy. One tap saves (Undo); tapping the
+    picked one again clears it. On other days it says "Flow can be logged on period days."
+  - **Symptoms** chips: Cramps, Bloating, Headache, Back pain, Acne, Cravings, Tiredness. Each tap turns one on/off
+    and saves.
+  - **Mood**: 😊 😐 😢 😠, one tap (Undo); tap again to clear.
+  - **Note** (optional, up to 500 letters) with "Save note".
+  - A short line shows what's saved, e.g. "Today: 💧💧 Medium · 😢 · Cramps · 📝 note".
+  - A day with everything cleared is removed, so empty days aren't kept.
+- Home 🌸 card: on period days, the same one-tap flow row under "Period ended" (Undo).
+- Sheet / Excel (only when their switches are ON, both still OFF by default): "Day log" rows in the "Cycle" tab with
+  Date, Flow, Mood, Note and Symptoms in words (e.g. "Heavy", "😢 Sad", "Cramps, Back pain").
+- Saved data: uses the `periodDays` drawer made in PER-1 (`date`, `flow`, `symptoms`, `mood` as the emoji, `note`),
+  one per date. No storage upgrade, no new settings.
+- Files: changed `core/cycle.js` (day log rules), `period/index.js`, `core/home.js`, `core/sync.js`,
+  `core/styles.css`, `sw.js` (CACHE_VERSION 38). No new files.
+- Checked at 360px in light and dark mode on a blank test copy with fake data (wiped afterwards): flow / symptom /
+  mood / note on today and a past day, future date blocked, clearing removes the day, Undo, Home flow row, Excel
+  rows correct and left out while 📊 is OFF, 44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- Changing or deleting a period doesn't remove flow already saved on those days (it stays in the day log).
+- There's no list of past logged days yet; pick the day to see or change it (the PER-4 calendar will show them).

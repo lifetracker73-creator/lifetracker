@@ -1,7 +1,8 @@
 // 🌸 Period tracker rules (PER-1), shared by the Period screen and the Home Today card.
 // Modules can't import from each other, so the rules live here, in one place.
+// PER-2: the day log (flow, symptoms, mood, note; one per date).
 // PER-3 adds the cycle calculations (averages, predictions, phase) to this file, so Skincare can use them too.
-import { list, add, update, remove, restore } from './storage.js';
+import { list, listByDate, add, update, remove, restore } from './storage.js';
 import { today, daysBetween, formatDate } from './dates.js';
 
 /** Always shown on the Today tab (and later the Calendar and doctor export). */
@@ -99,4 +100,75 @@ export function changePeriod(id, data) {
 export async function deletePeriod(id) {
   const removed = await remove('periods', id);
   return removed ? async () => { await restore('periods', removed); } : null;
+}
+
+// ---------- Day log (PER-2) ----------
+// Flow (period days only), symptoms, mood and a note. One per date; saving again changes the same one.
+export const FLOWS = [
+  { value: 'light', label: '💧 Light', drops: '💧', word: 'Light' },
+  { value: 'medium', label: '💧💧 Medium', drops: '💧💧', word: 'Medium' },
+  { value: 'heavy', label: '💧💧💧 Heavy', drops: '💧💧💧', word: 'Heavy' },
+];
+export const SYMPTOMS = [
+  { value: 'cramps', label: 'Cramps' },
+  { value: 'bloating', label: 'Bloating' },
+  { value: 'headache', label: 'Headache' },
+  { value: 'backPain', label: 'Back pain' },
+  { value: 'acne', label: 'Acne' },
+  { value: 'cravings', label: 'Cravings' },
+  { value: 'tiredness', label: 'Tiredness' },
+];
+// The mood is saved as the emoji itself (as in SPEC).
+export const MOODS = [
+  { value: '😊', word: 'Happy' },
+  { value: '😐', word: 'Okay' },
+  { value: '😢', word: 'Sad' },
+  { value: '😠', word: 'Cross' },
+];
+export const MAX_DAY_NOTE = 500;
+
+export const flowInfo = (v) => FLOWS.find((f) => f.value === v) || null;
+export const moodInfo = (v) => MOODS.find((m) => m.value === v) || null;
+/** Symptoms in the usual order, only known ones. */
+export const symptomList = (set) => SYMPTOMS.map((s) => s.value).filter((v) => set.has(v));
+
+/** The day log saved for a date, or null. */
+export async function getDayLog(ymd) {
+  return (await listByDate('periodDays', ymd))[0] || null;
+}
+
+const isEmptyLog = (d) => !d.flow && !(d.symptoms || []).length && !d.mood && !d.note;
+
+/**
+ * Save part of a date's day log (flow, symptoms, mood and/or note). Makes it if there is none yet,
+ * otherwise changes the one already there. A day left with nothing in it is removed.
+ * Gives back { log (or null), undo }.
+ */
+export async function saveDayLog(ymd, changes) {
+  const before = await getDayLog(ymd);
+  const next = { flow: '', symptoms: [], mood: '', note: '', ...(before || {}), ...changes };
+  if (before) {
+    if (isEmptyLog(next)) {
+      await remove('periodDays', before.id);
+      return { log: null, undo: () => restore('periodDays', before) };
+    }
+    const log = await update('periodDays', before.id, changes);
+    return { log, undo: () => restore('periodDays', before) };
+  }
+  if (isEmptyLog(next)) return { log: null, undo: async () => {} };
+  const log = await add('periodDays', { date: ymd, flow: next.flow, symptoms: next.symptoms, mood: next.mood, note: next.note });
+  return { log, undo: () => remove('periodDays', log.id) };
+}
+
+/** Short words for a day log: "💧💧 Medium · 😢 · Cramps, Acne · 📝 note". */
+export function dayLogWords(log) {
+  if (!log) return '';
+  const parts = [];
+  if (flowInfo(log.flow)) parts.push(flowInfo(log.flow).label);
+  if (moodInfo(log.mood)) parts.push(log.mood);
+  const set = new Set(log.symptoms || []);
+  const words = SYMPTOMS.filter((s) => set.has(s.value)).map((s) => s.label);
+  if (words.length) parts.push(words.join(', '));
+  if (log.note) parts.push('📝 note');
+  return parts.join(' · ');
 }

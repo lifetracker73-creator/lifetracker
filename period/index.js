@@ -2,11 +2,14 @@
 // Tabs: ☀️ Today, 🗓️ Calendar, 📊 Cycles, ⚙️ Settings ("#/period/<tab>").
 // PER-1: ☀️ Today: 1-tap "Period started" / "Period ended" (Undo), the estimate note, past periods
 // (add / change / delete with Undo). Calendar (PER-4), Cycles (PER-3) and Settings (PER-5) come later.
+// PER-2: ☀️ Today: "How are you?" day log for any day (date picker): 1-tap flow on period days, symptom chips,
+// mood and a note. Each tap saves.
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
 import { today, formatDate } from '../core/dates.js';
 import {
   ESTIMATE_NOTE, loadPeriods, ongoing, todayAction, periodLength, periodWords, startPeriod, endPeriod,
-  checkPeriod, addPeriod, changePeriod, deletePeriod,
+  checkPeriod, addPeriod, changePeriod, deletePeriod, periodOn,
+  FLOWS, SYMPTOMS, MOODS, MAX_DAY_NOTE, flowInfo, moodInfo, symptomList, getDayLog, saveDayLog, dayLogWords,
 } from '../core/cycle.js';
 
 const TABS = [['today', '☀️ Today'], ['calendar', '🗓️ Calendar'], ['cycles', '📊 Cycles'], ['settings', '⚙️ Settings']];
@@ -170,6 +173,89 @@ async function todayTab() {
     periods = await loadPeriods();
     drawNow();
     drawPast();
+    await drawLog();
+  }
+
+  // ----- How are you? (PER-2): the day log for the picked day -----
+  const logBox = el('div', { className: 'stack' });
+  let logDay = today();
+  let noteDraft = null; // typed but not saved yet, kept when the card redraws
+  const dayField = input({ label: 'Day', name: 'logDate', type: 'date', max: today(), value: logDay });
+  dayField.input.addEventListener('change', () => {
+    const v = dayField.input.value;
+    const picked = /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today() ? v : today();
+    if (picked !== v) dayField.input.value = picked;
+    if (picked === logDay) return;
+    logDay = picked;
+    noteDraft = null;
+    drawLog();
+  });
+
+  const dayName = (d) => (d === today() ? 'today' : formatDate(d));
+
+  async function drawLog() {
+    const day = logDay;
+    const log = await getDayLog(day);
+    if (day !== logDay) return; // another day was picked while this one loaded
+    const words = dayLogWords(log);
+    const name = dayName(day);
+    const nodes = [el('p', { className: 'muted', text: words ? `${name === 'today' ? 'Today' : name}: ${words}` : `Nothing logged for ${name} yet. Each tap saves.` })];
+    if (periodOn(periods, day)) {
+      nodes.push(el('p', { className: 'period-label', text: 'Flow' }),
+        choiceRow(FLOWS.map((f) => ({ value: f.value, label: `${f.drops}\n${f.word}`, aria: `Flow: ${f.word}` })), log?.flow, (v) => tapFlow(day, log, v), 'Flow', 'flow-row'));
+    } else {
+      nodes.push(el('p', { className: 'muted', text: 'Flow can be logged on period days.' }));
+    }
+    const symptoms = new Set(log?.symptoms || []);
+    const note = input({ label: 'Note (optional)', name: 'periodNote', type: 'textarea', value: noteDraft ?? log?.note ?? '' });
+    note.input.addEventListener('input', () => { noteDraft = note.input.value; note.setError(''); });
+    nodes.push(
+      el('p', { className: 'period-label', text: 'Symptoms' }),
+      pillRow(SYMPTOMS, symptoms, (v) => tapSymptom(day, symptoms, v)),
+      el('p', { className: 'period-label', text: 'Mood' }),
+      choiceRow(MOODS.map((m) => ({ value: m.value, label: m.value, aria: `Mood: ${m.word}`, title: m.word })), log?.mood, (v) => tapMood(day, log, v), 'Mood', 'face-row'),
+      note,
+      button({ label: 'Save note', variant: 'secondary', block: true, onClick: () => saveNote(day, note) }),
+    );
+    logBox.replaceChildren(...nodes);
+  }
+
+  const undoToast = (message, undo) => toast({
+    message, actionLabel: 'Undo', onAction: async () => { await undo(); if (logBox.isConnected) await drawLog(); },
+  });
+
+  async function tapFlow(day, log, value) {
+    const flow = log?.flow === value ? '' : value;
+    const { undo } = await saveDayLog(day, { flow });
+    await drawLog();
+    undoToast(flow ? `Flow: ${flowInfo(flow).label} ✓` : 'Flow cleared', undo);
+  }
+
+  async function tapMood(day, log, value) {
+    const mood = log?.mood === value ? '' : value;
+    const { undo } = await saveDayLog(day, { mood });
+    await drawLog();
+    undoToast(mood ? `Mood: ${mood} ${moodInfo(mood).word} ✓` : 'Mood cleared', undo);
+  }
+
+  async function tapSymptom(day, set, value) {
+    const next = new Set(set);
+    if (next.has(value)) next.delete(value); else next.add(value);
+    await saveDayLog(day, { symptoms: symptomList(next) });
+    await drawLog();
+  }
+
+  async function saveNote(day, field) {
+    const text = field.input.value.trim();
+    if (text.length > MAX_DAY_NOTE) {
+      field.setError(`Please keep the note under ${MAX_DAY_NOTE} letters.`);
+      field.input.focus();
+      return;
+    }
+    await saveDayLog(day, { note: text });
+    noteDraft = null;
+    await drawLog();
+    toast({ message: text ? 'Note saved ✨' : 'Note cleared' });
   }
 
   // Add a past period
@@ -191,10 +277,40 @@ async function todayTab() {
   await refresh();
   return [
     card({ title: 'Right now', module: 'period', children: [nowBox] }),
+    card({ title: 'How are you?', module: 'period', children: [dayField, logBox] }),
     card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
     card({ title: 'Your periods', module: 'period', children: [pastBox] }),
     card({ title: 'Add a past period', module: 'period', children: [addForm] }),
   ];
+}
+
+// ---------- Day log buttons (PER-2) ----------
+// Paint a toggle button as picked (filled) or not.
+function paintPressed(b, on) {
+  b.classList.toggle('btn--primary', on);
+  b.classList.toggle('btn--secondary', !on);
+  b.setAttribute('aria-pressed', String(on));
+}
+
+/** One row where one choice can be picked (flow, mood). Tapping the picked one again clears it. */
+function choiceRow(items, picked, onPick, ariaLabel, extraClass = '') {
+  const buttons = items.map((it) => {
+    const b = button({ label: it.label, variant: 'secondary', ariaLabel: it.aria, onClick: () => onPick(it.value) });
+    if (it.title) b.title = it.title;
+    paintPressed(b, it.value === picked);
+    return b;
+  });
+  return el('div', { className: `btn-row ${extraClass}`.trim(), role: 'group', 'aria-label': ariaLabel }, buttons);
+}
+
+/** The symptom pills. Picked ones are filled. */
+function pillRow(items, picked, onToggle) {
+  const buttons = items.map((it) => {
+    const b = button({ label: it.label, variant: 'secondary', onClick: () => onToggle(it.value) });
+    paintPressed(b, picked.has(it.value));
+    return b;
+  });
+  return el('div', { className: 'pill-wrap', role: 'group', 'aria-label': 'Symptoms' }, buttons);
 }
 
 // ---------- 🗓️ Calendar (PER-4), 📊 Cycles (PER-3), ⚙️ Settings (PER-5) come later ----------

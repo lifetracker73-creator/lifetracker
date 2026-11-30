@@ -278,6 +278,27 @@ async function period(day) {
     });
   }
   box.append(top, el('div', { className: 'btn-row today-card__actions' }, [tap]));
+  // PER-2: 1-tap flow on period days. The picked one is filled; tap it again to clear (Undo).
+  if (cycle.periodOn(periods, day)) {
+    const log = await cycle.getDayLog(day);
+    const flows = cycle.FLOWS.map((f) => {
+      const on = log?.flow === f.value;
+      const b = button({
+        label: `${f.drops}\n${f.word}`,
+        variant: on ? 'primary' : 'secondary',
+        ariaLabel: `Flow today: ${f.word}`,
+        onClick: async () => {
+          const flow = on ? '' : f.value;
+          const { undo } = await cycle.saveDayLog(day, { flow });
+          await redraw();
+          toast({ message: flow ? `Flow: ${f.label} ✓` : 'Flow cleared', actionLabel: 'Undo', onAction: async () => { await undo(); await redraw(); } });
+        },
+      });
+      b.setAttribute('aria-pressed', String(on));
+      return b;
+    });
+    box.append(el('div', { className: 'btn-row today-card__actions flow-row', role: 'group', 'aria-label': 'Flow today' }, flows));
+  }
   return box;
 }
 

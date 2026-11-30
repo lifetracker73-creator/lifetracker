@@ -975,6 +975,11 @@ textarea.input {
 /* PER-1: 🌸 Period tracker: the "Day 3 of your period" line and the estimate note. */
 .period-now { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
 .period-note { margin: 0; }
+/* PER-2: small headings inside the "How are you?" day log. */
+.period-label { margin: 0; font-weight: var(--font-weight-bold); }
+/* PER-2: flow buttons: drops above the word, all three the same height. */
+.flow-row .btn { flex: 1 1 0; }
+.flow-row .btn span { white-space: pre-line; }
 
 .install-slot:empty {
   display: none;
