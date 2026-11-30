@@ -232,3 +232,39 @@ export async function addRunningLow(p) {
   });
   return { task, existing: false, undo: () => remove('tasks', task.id) };
 }
+
+// ---------- 🔬 New-product watch (SKN-5) ----------
+// From 2 to 4 weeks after a product's start date: average skin rating since then vs the 4 weeks before.
+const WATCH_FROM_DAY = 14;
+const WATCH_TO_DAY = 28;
+const WATCH_BEFORE_DAYS = 28;
+const WATCH_MIN_RATINGS = 5;
+const WATCH_SAME = 0.3; // a difference smaller than this counts as "about the same"
+
+const average = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+
+/**
+ * Products in use being watched on `ymd`, newest start first:
+ * [{ product, day, after: { avg, count }, before: { avg, count }, change: 'better' | 'same' | 'worse' }].
+ * A product only shows when both sides have at least 5 ratings.
+ */
+export async function newProductWatch(ymd) {
+  const [products, checks] = await Promise.all([list('skinProducts'), list('skinChecks')]);
+  const rated = checks.filter((c) => Number(c.rating) >= 1);
+  const ratingsBetween = (from, to) => rated.filter((c) => c.date >= from && c.date <= to).map((c) => Number(c.rating));
+  const out = [];
+  for (const product of products) {
+    if (product.active === false || !product.startedDate) continue;
+    const day = daysBetween(product.startedDate, ymd);
+    if (day < WATCH_FROM_DAY || day > WATCH_TO_DAY) continue;
+    const after = ratingsBetween(product.startedDate, ymd);
+    const before = ratingsBetween(addDays(product.startedDate, -WATCH_BEFORE_DAYS), addDays(product.startedDate, -1));
+    if (after.length < WATCH_MIN_RATINGS || before.length < WATCH_MIN_RATINGS) continue;
+    const a = average(after);
+    const b = average(before);
+    const diff = Math.round((a - b) * 100) / 100;
+    const change = diff >= WATCH_SAME ? 'better' : diff <= -WATCH_SAME ? 'worse' : 'same';
+    out.push({ product, day, after: { avg: a, count: after.length }, before: { avg: b, count: before.length }, change });
+  }
+  return out.sort((x, y) => y.product.startedDate.localeCompare(x.product.startedDate) || x.product.name.localeCompare(y.product.name));
+}

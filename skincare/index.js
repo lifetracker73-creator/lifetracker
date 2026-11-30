@@ -4,13 +4,14 @@
 // SKN-2: ☀️ Today: 1-tap AM / PM done, tap a product to untick (skipped), Undo. Insights (SKN-6) and Photos (SKN-7) come later; their tabs show a short note for now.
 // SKN-3: 🪞 Skin check on ☀️ Today: 1-tap face rating (Undo), tags and note; past checks can be changed or deleted (Undo).
 // SKN-4: 🔥 streak and consistency % and ⏳ expiry alerts on ☀️ Today; 🛒 Running low → ✅ Task on each product.
+// SKN-5: 🔬 New-product watch on ☀️ Today (2–4 weeks after starting a product vs the 4 weeks before).
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
 import { add, update, remove, restore, list as listAll } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
 import {
   SLOTS, loadDay, markSlotDone, toggleProduct, RATINGS, SKIN_TAGS, ratingInfo, getCheck, saveCheck, deleteCheck,
-  routineStats, expiryAlert, expiryAlerts, addRunningLow,
+  routineStats, expiryAlert, expiryAlerts, addRunningLow, newProductWatch,
 } from '../core/skincare.js';
 
 const TABS = [['today', '☀️ Today'], ['products', '🧴 Products'], ['insights', '📊 Insights'], ['photos', '📸 Photos']];
@@ -196,6 +197,7 @@ async function todayTab({ goTo }) {
   const day = today();
   const statsBox = el('div');
   const expiryBox = el('div');
+  const watchBox = el('div');
 
   // SKN-4: 🔥 streak and consistency, and ⏳ expiry warnings (redrawn with the routine cards).
   async function drawTop(products) {
@@ -215,6 +217,28 @@ async function todayTab({ goTo }) {
       })))]
       : []));
     show(topCards[1], alerts.length > 0);
+    await drawWatch();
+  }
+
+  // SKN-5: 🔬 one line per product started 2–4 weeks ago (hidden until there are enough ratings).
+  async function drawWatch() {
+    const watched = await newProductWatch(day);
+    const face = (avg) => ratingInfo(Math.floor(avg)).emoji; // 2.6 → 😐, 3.4 → 🙂 (the level reached)
+    const verdict = { better: '📈 Your skin seems better', same: '➖ About the same', worse: '📉 Your skin seems worse' };
+    watchBox.replaceChildren(...(watched.length
+      ? [el('p', { className: 'muted', text: 'Your skin ratings since starting, vs the 4 weeks before.' }), list(watched.map((w) => {
+        const row = listItem({
+          title: w.product.name,
+          subtitle: `Since starting: ${face(w.after.avg)} ${w.after.avg.toFixed(1)} vs ${face(w.before.avg)} ${w.before.avg.toFixed(1)} before`,
+        });
+        row.querySelector('.list-item__main').append(el('div', {
+          className: 'list-item__subtitle',
+          text: `${verdict[w.change]} · started ${formatDate(w.product.startedDate)} · ${w.after.count} vs ${w.before.count} ratings`,
+        }));
+        return row;
+      }))]
+      : []));
+    show(topCards[2], watched.length > 0);
   }
 
   async function draw() {
@@ -276,9 +300,11 @@ async function todayTab({ goTo }) {
   const topCards = [
     card({ title: '🔥 Routine streak', module: 'skincare', children: [statsBox] }),
     card({ title: '⏳ Expiry', module: 'skincare', children: [expiryBox] }),
+    card({ title: '🔬 New product watch', module: 'skincare', children: [watchBox] }),
   ];
   await draw();
-  return [topCards[1], topCards[0], ...cards, ...(await skinCheckCards())];
+  const checkCards = await skinCheckCards({ onChange: () => { if (watchBox.isConnected) drawWatch(); } });
+  return [topCards[1], topCards[0], topCards[2], ...cards, ...checkCards];
 }
 
 // ---------- 🪞 Skin check (SKN-3) ----------
@@ -322,7 +348,7 @@ function noteTooLong(field) {
 }
 
 // Today's check (a face saves in one tap) and the list of earlier checks (tap one to change or delete it).
-async function skinCheckCards() {
+async function skinCheckCards({ onChange = () => {} } = {}) {
   const day = today();
   const todayBox = el('div', { className: 'stack' });
   const pastBox = el('div');
@@ -337,6 +363,7 @@ async function skinCheckCards() {
     if (!check?.rating) {
       nodes.push(el('p', { className: 'muted', text: 'One tap on a face to rate your skin today.' }));
       todayBox.replaceChildren(...nodes);
+      onChange();
       return;
     }
     const note = input({ label: 'Note (optional)', name: 'skinNote', type: 'textarea', value: noteDraft ?? check.note ?? '' });
@@ -348,6 +375,7 @@ async function skinCheckCards() {
       button({ label: 'Save note', variant: 'secondary', block: true, onClick: () => saveNote(note) }),
     );
     todayBox.replaceChildren(...nodes);
+    onChange();
   }
 
   async function rate(check, value) {
@@ -453,6 +481,7 @@ async function skinCheckCards() {
   async function refreshPast() {
     past = (await listAll('skinChecks')).filter((c) => c.date < day).sort((a, b) => b.date.localeCompare(a.date));
     drawPast();
+    onChange();
   }
 
   await Promise.all([drawToday(), refreshPast()]);

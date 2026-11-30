@@ -2241,3 +2241,25 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Finished products drop out of past days' counting too (the app doesn't keep a history of what was in use when).
 - The Home Skincare card gets one more line when a product is expiring.
 - Paste the new Code.gs into Google once after the next "release" (from SKN-1), or Skincare rows can't be sent.
+
+## SKN-5: 🔬 New-product watch (1 Dec 2026)
+**Built**
+- 🧴 Skincare → ☀️ Today: new "🔬 New product watch" card under 🔥 Routine streak. One row per product in use that
+  was started 14 to 28 days ago: product name, "Since starting: 🙂 3.4 vs 😐 2.6 before", then "📈 Your skin seems
+  better" / "➖ About the same" / "📉 Your skin seems worse" (a difference under 0.3 counts as about the same), the start
+  date and how many ratings each side has.
+- "Since starting" = skin ratings from the start date to today; "before" = the 28 days before the start date. A row
+  only shows with at least 5 ratings on each side; with no rows the card is hidden. The face is the level reached
+  (2.6 → 😐, 3.4 → 🙂).
+- Start date = the day the product was first ticked in a routine (already saved since SKN-2).
+- The card updates straight away when today's rating is changed, or a past check is edited or deleted.
+- Saved data: nothing new and no changes.
+- Files: changed `core/skincare.js`, `skincare/index.js`, `sw.js` (CACHE_VERSION 36).
+- Checked at 360px in light and dark mode on a blank test copy with fake products and ratings (wiped afterwards):
+  better / same / worse wording, a product started 6 days ago hidden, shown on day 28 and gone on day 29, live update
+  after rating today, no sideways scrolling, no errors.
+
+**Known issues**
+- Products already in use when ratings began get that day as their start date, so they never show here (no "before"
+  ratings). The watch works for products started after a few weeks of skin checks.
+- Not on the Home card (not asked for in the spec).
