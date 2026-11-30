@@ -982,6 +982,54 @@ textarea.input {
 /* PER-2: flow buttons: drops above the word, all three the same height. */
 .flow-row .btn { flex: 1 1 0; }
 .flow-row .btn span { white-space: pre-line; }
+/* PER-4: 🗓️ Period calendar. The grid reaches a little into the card's side padding so each day is 44px wide at 360px. */
+.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.cal-title { flex: 1; text-align: center; font-size: var(--font-size-lg); }
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1) 0;
+  margin: 0 calc(var(--space-3) * -1);
+}
+.cal-head { text-align: center; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-text-muted); }
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 0;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cal-num { font-size: var(--font-size-sm); line-height: 1.2; }
+.cal-mark { min-height: 1em; font-size: var(--font-size-xs); line-height: 1; }
+.cal-day.is-future { color: var(--color-text-muted); }
+.cal-day.is-fertile { background: var(--color-surface-2); }
+.cal-day.is-expected { border: 2px dashed var(--color-text-muted); }
+.cal-day.is-period { background: var(--accent); color: var(--color-on-accent); font-weight: var(--font-weight-bold); }
+.cal-day.is-today { box-shadow: inset 0 0 0 2px var(--color-text); }
+.cal-day:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 1px; }
+.cal-info { margin: 0; }
+.cal-key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--font-size-sm); }
+.cal-key > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.cal-swatch {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: var(--radius-sm); border: 2px solid transparent; font-size: var(--font-size-xs);
+}
+.cal-swatch.is-period { background: var(--accent); }
+.cal-swatch.is-expected { border: 2px dashed var(--color-text-muted); }
+.cal-swatch.is-fertile { background: var(--color-surface-2); }
+.cal-swatch.is-today { box-shadow: inset 0 0 0 2px var(--color-text); }
+@media (prefers-reduced-motion: no-preference) {
+  .cal-day:active { transform: scale(0.94); transition: transform 0.1s ease; }
+}
 
 .install-slot:empty {
   display: none;

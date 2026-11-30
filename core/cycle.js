@@ -2,7 +2,8 @@
 // Modules can't import from each other, so the rules live here, in one place.
 // PER-2: the day log (flow, symptoms, mood, note; one per date).
 // PER-3: the cycle calculations (averages, predictions, cycle day and phase, irregular flag), so Skincare can use them too.
-import { list, listByDate, add, update, remove, restore } from './storage.js';
+// PER-4: what the 🗓️ Calendar shows on each day (period, expected period, fertile window, logged).
+import { list, listByDate, listByDateRange, add, update, remove, restore } from './storage.js';
 import { today, daysBetween, formatDate, addDays } from './dates.js';
 
 /** Always shown on the Today tab (and later the Calendar and doctor export). */
@@ -277,4 +278,34 @@ export function nextWords(stats) {
   if (stats.daysUntil <= 0) return 'Expected today';
   if (stats.daysUntil === 1) return 'Expected tomorrow';
   return `Next in ~${stats.daysUntil} days`;
+}
+
+// ---------- Calendar (PER-4) ----------
+/** Every day log between two dates (both included), as a Map date -> log. */
+export async function dayLogsBetween(from, to) {
+  return new Map((await listByDateRange('periodDays', from, to)).map((d) => [d.date, d]));
+}
+
+/**
+ * The estimated days for the calendar, from cycleStats: { expected: { from, to } or null, fertile: { from, to } or null }.
+ * Expected period = predicted start for the average period length. Nothing while late (as on the Cycles tab).
+ */
+export function estimates(stats) {
+  if (!stats.next || stats.late) return { expected: null, fertile: null };
+  return { expected: { from: stats.next, to: addDays(stats.next, stats.avgPeriod - 1) }, fertile: stats.fertile };
+}
+
+/**
+ * What one calendar day shows: { period, expected, fertile, logged }.
+ * A real period day is never also shown as expected or fertile.
+ */
+export function dayMarks(periods, est, logs, ymd) {
+  const inside = (r) => !!r && r.from <= ymd && ymd <= r.to;
+  const period = !!periodOn(periods, ymd) && ymd <= today();
+  return {
+    period,
+    expected: !period && inside(est.expected),
+    fertile: !period && inside(est.fertile),
+    logged: logs.has(ymd),
+  };
 }

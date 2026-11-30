@@ -2357,3 +2357,26 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - The ⚙️ Settings and 🗓️ Calendar tabs still say "Coming soon" (PER-5, PER-4).
 - Phase is shown on the Cycles tab and Home only; the ☀️ Today tab doesn't show it (not asked for).
+
+## PER-4: 🗓️ Calendar (1 Dec 2026)
+**Built**
+- 🗓️ Calendar tab (was "Coming soon"): a month grid (Monday to Sunday) with ◀ ▶ and a "This month" button. It goes
+  back to the month of your first period and forward to next month (or further if the expected period runs on).
+  - 🌸 **Period days** filled in mauve (a period still going is filled up to today).
+  - **Logged days** (flow, symptoms, mood or note) get a small dot.
+  - **Expected period**: dashed outline on the estimated days (predicted start, for your average period length).
+  - 🥚 **Fertile window**: soft tint and 🥚, next cycle only. Estimates are hidden while the period is late (a line
+    says so), like the Cycles tab.
+  - Today has a ring. A small key explains the marks, and the estimate note is shown under the calendar.
+- Tap a past day or today: opens ☀️ Today with that day already picked in "How are you?", ready to log.
+  Tap a future day: a line says what's expected there ("Future days can't be logged yet").
+- Saved data: nothing new and no storage upgrade.
+- Files: changed `core/cycle.js` (what each calendar day shows), `period/index.js`, `core/styles.css`,
+  `sw.js` (CACHE_VERSION 40). No new files.
+- Checked at 360px in light and dark mode on a blank test copy with fake dates (wiped afterwards): period days,
+  logged dots, expected period, fertile window, late, no periods, month limits, tap past day → Today with that day,
+  tap future day, day cells 44px+ wide, no sideways scrolling, no errors.
+
+**Known issues**
+- 🩺 Medical log visits on the calendar moved to PER-5 (with the visit-type choice in ⚙️ Settings), as agreed.
+- After tapping a day, the "How are you?" heading sits just under the top bar; the day picker is in view.

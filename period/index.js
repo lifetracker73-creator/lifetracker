@@ -1,17 +1,19 @@
 // 🌸 Period tracker screens.
 // Tabs: ☀️ Today, 🗓️ Calendar, 📊 Cycles, ⚙️ Settings ("#/period/<tab>").
 // PER-1: ☀️ Today: 1-tap "Period started" / "Period ended" (Undo), the estimate note, past periods
-// (add / change / delete with Undo). Calendar (PER-4) and Settings (PER-5) come later.
+// (add / change / delete with Undo). Settings (PER-5) comes later.
 // PER-3: 📊 Cycles: cycle day and phase, next period, fertile window, averages, irregular note, past cycles.
 // PER-2: ☀️ Today: "How are you?" day log for any day (date picker): 1-tap flow on period days, symptom chips,
 // mood and a note. Each tap saves.
+// PER-4: 🗓️ Calendar: month grid with period days, logged days, expected period and fertile window (estimates).
+// Tapping a past day or today opens ☀️ Today with that day picked; a future day just says what's expected there.
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
-import { today, formatDate, addDays } from '../core/dates.js';
+import { today, formatDate, addDays, addMonths, monthStart, monthEnd, weekStart, dateRange, formatMonth } from '../core/dates.js';
 import {
   ESTIMATE_NOTE, loadPeriods, ongoing, todayAction, periodLength, periodWords, startPeriod, endPeriod,
   checkPeriod, addPeriod, changePeriod, deletePeriod, periodOn,
   FLOWS, SYMPTOMS, MOODS, MAX_DAY_NOTE, flowInfo, moodInfo, symptomList, getDayLog, saveDayLog, dayLogWords,
-  cycleStats, phaseOn, nextWords, PHASES,
+  cycleStats, phaseOn, nextWords, PHASES, dayLogsBetween, estimates, dayMarks,
 } from '../core/cycle.js';
 
 const TABS = [['today', '☀️ Today'], ['calendar', '🗓️ Calendar'], ['cycles', '📊 Cycles'], ['settings', '⚙️ Settings']];
@@ -30,7 +32,9 @@ export async function render(root, { path = [] } = {}) {
   page.append(el('div', { className: 'btn-row btn-row--grid', role: 'group', 'aria-label': 'Period tracker view' }, buttons), body);
 
   let ticket = 0;
-  async function openTab(key) {
+  // PER-4: `opts` carries a day picked on the Calendar (or a month to show); a tab can set args.focus to scroll after drawing.
+  const jump = (k, o) => { history.replaceState(null, '', `#/period/${k}`); return openTab(k, o); };
+  async function openTab(key, opts = {}) {
     tab = key;
     const mine = ++ticket;
     for (const b of buttons) {
@@ -40,15 +44,17 @@ export async function render(root, { path = [] } = {}) {
       b.setAttribute('aria-pressed', String(on));
     }
     const draw = { today: todayTab, calendar: calendarTab, cycles: cyclesTab, settings: settingsTab }[key];
-    const nodes = await draw();
+    const args = { ...opts, openTab: jump };
+    const nodes = await draw(args);
     if (mine !== ticket) return;
     body.replaceChildren(...nodes);
+    if (args.focus) args.focus();
   }
   await openTab(tab);
 }
 
 // ---------- ☀️ Today (PER-1) ----------
-async function todayTab() {
+async function todayTab(opts = {}) {
   const nowBox = el('div', { className: 'stack' });
   const pastBox = el('div');
   let periods = [];
@@ -180,7 +186,7 @@ async function todayTab() {
 
   // ----- How are you? (PER-2): the day log for the picked day -----
   const logBox = el('div', { className: 'stack' });
-  let logDay = today();
+  let logDay = opts.day && opts.day <= today() ? opts.day : today(); // PER-4: a day tapped on the Calendar
   let noteDraft = null; // typed but not saved yet, kept when the card redraws
   const dayField = input({ label: 'Day', name: 'logDate', type: 'date', max: today(), value: logDay });
   dayField.input.addEventListener('change', () => {
@@ -277,9 +283,11 @@ async function todayTab() {
   });
 
   await refresh();
+  const logCard = card({ title: 'How are you?', module: 'period', children: [dayField, logBox] });
+  if (opts.day) opts.focus = () => logCard.scrollIntoView({ block: 'start' });
   return [
     card({ title: 'Right now', module: 'period', children: [nowBox] }),
-    card({ title: 'How are you?', module: 'period', children: [dayField, logBox] }),
+    logCard,
     card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
     card({ title: 'Your periods', module: 'period', children: [pastBox] }),
     card({ title: 'Add a past period', module: 'period', children: [addForm] }),
@@ -380,12 +388,117 @@ async function cyclesTab() {
   ];
 }
 
-// ---------- 🗓️ Calendar (PER-4), ⚙️ Settings (PER-5) come later ----------
+// ---------- 🗓️ Calendar (PER-4) ----------
+// Weeks run Monday to Sunday, as everywhere else in the app.
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+async function calendarTab(opts = {}) {
+  const periods = await loadPeriods();
+  const stats = cycleStats(periods);
+  const est = estimates(stats);
+  const thisMonth = monthStart(today());
+  // Back as far as the first period (or this month); forward to next month, or further if the expected period runs on.
+  const oldest = periods.length ? monthStart(periods[periods.length - 1].startDate) : thisMonth;
+  const nextMonth = addMonths(thisMonth, 1);
+  const lastEst = est.expected ? monthStart(est.expected.to) : thisMonth;
+  const newest = lastEst > nextMonth ? lastEst : nextMonth;
+  let month = thisMonth;
+
+  const title = el('p', { className: 'period-label cal-title', 'aria-live': 'polite' });
+  const prev = button({ label: '◀', variant: 'secondary', ariaLabel: 'Previous month', onClick: () => go(-1) });
+  const next = button({ label: '▶', variant: 'secondary', ariaLabel: 'Next month', onClick: () => go(1) });
+  const toToday = button({ label: 'This month', variant: 'secondary', onClick: () => { month = thisMonth; draw(); } });
+  const grid = el('div', { className: 'cal-grid' });
+  const info = el('p', { className: 'muted cal-info', 'aria-live': 'polite' });
+
+  function go(step) {
+    const m = addMonths(month, step);
+    if (m < oldest || m > newest) return;
+    month = m;
+    draw();
+  }
+
+  // Words for one day: used for its spoken label and the line under the grid.
+  function words(m) {
+    const parts = [];
+    if (m.period) parts.push('🌸 Period day');
+    if (m.expected) parts.push('🌸 Expected period (estimate)');
+    if (m.fertile) parts.push('🥚 Fertile window (estimate)');
+    if (m.logged) parts.push('📝 Logged');
+    return parts;
+  }
+
+  let ticket = 0;
+  async function draw() {
+    const mine = ++ticket;
+    const from = month;
+    const to = monthEnd(month);
+    const logs = await dayLogsBetween(from, to);
+    if (mine !== ticket) return; // the month was changed again while this one loaded
+    const day = today();
+    title.textContent = formatMonth(month);
+    prev.disabled = month <= oldest;
+    next.disabled = month >= newest;
+    toToday.disabled = month === thisMonth;
+    info.textContent = 'Tap a day to log how it went.';
+
+    const cells = WEEKDAYS.map((w) => el('span', { className: 'cal-head', 'aria-hidden': 'true', text: w }));
+    for (let i = 0; i < daysFromMonday(from); i += 1) cells.push(el('span', { 'aria-hidden': 'true' }));
+    for (const d of dateRange(from, to)) {
+      const m = dayMarks(periods, est, logs, d);
+      const future = d > day;
+      const classes = ['cal-day'];
+      if (m.period) classes.push('is-period');
+      if (m.expected) classes.push('is-expected');
+      if (m.fertile) classes.push('is-fertile');
+      if (d === day) classes.push('is-today');
+      if (future) classes.push('is-future');
+      const said = words(m);
+      const b = el('button', {
+        type: 'button', className: classes.join(' '),
+        'aria-label': [d === day ? `Today, ${formatDate(d)}` : formatDate(d), ...said].join(', '),
+      }, [
+        el('span', { className: 'cal-num', text: String(Number(d.slice(8))) }),
+        el('span', { className: 'cal-mark', 'aria-hidden': 'true', text: `${m.fertile ? '🥚' : ''}${m.logged ? '•' : ''}` }),
+      ]);
+      b.addEventListener('click', () => {
+        if (!future) { opts.openTab('today', { day: d }); return; }
+        info.textContent = `${formatDate(d, { weekday: true })}: ${said.length ? said.join(' · ') : 'nothing expected'}. Future days can’t be logged yet.`;
+      });
+      cells.push(b);
+    }
+    grid.replaceChildren(...cells);
+  }
+  await draw();
+
+  const swatch = (cls, text = '') => el('span', { className: `cal-swatch ${cls}`.trim(), 'aria-hidden': 'true', text });
+  const key = el('div', { className: 'cal-key' }, [
+    el('span', {}, [swatch('is-period'), 'Period']),
+    el('span', {}, [swatch('is-expected'), 'Expected period']),
+    el('span', {}, [swatch('is-fertile', '🥚'), 'Fertile window']),
+    el('span', {}, [swatch('', '•'), 'Logged']),
+    el('span', {}, [swatch('is-today'), 'Today']),
+  ]);
+  const late = stats.late ? [el('p', { className: 'muted', text: `Your period is ${days(stats.late)} late, so no estimates are shown.` })] : [];
+  return [
+    card({ title: 'Calendar', module: 'period', children: [
+      el('div', { className: 'cal-nav' }, [prev, title, next]),
+      grid,
+      info,
+      el('div', { className: 'btn-row' }, [toToday]),
+      ...late,
+      key,
+    ] }),
+    card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
+  ];
+}
+
+/** How many days the 1st of the month is after Monday (0 = Monday ... 6 = Sunday). */
+const daysFromMonday = (first) => dateRange(weekStart(first), first).length - 1;
+
+// ---------- ⚙️ Settings (PER-5) comes later ----------
 function comingSoon(title, emoji, text) {
   return [card({ title, module: 'period', children: [emptyState({ emoji, title: 'Coming soon', text })] })];
-}
-async function calendarTab() {
-  return comingSoon('Calendar', '🗓️', 'A month view with your period days, logged days and estimates.');
 }
 async function settingsTab() {
   return comingSoon('Settings', '⚙️', 'Reminders (“expected in 2 days” and an optional daily pill reminder) will be set up here.');
