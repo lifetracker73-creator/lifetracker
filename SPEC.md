@@ -646,10 +646,152 @@ sugar, sodium and source, as a file on my laptop for me to check against a packe
 
 ---
 
+## PRIVACY: what leaves my phone, PIN lock, discreet mode (added 1 Dec 2026)
+Built in pieces around the two new modules below. Nothing here changes saved entries.
+
+**Per-section switches (Settings → 🔒 Privacy)**, one row per section (Water, Sleep, Weight, Food, Money, Tasks,
+Reading, Medical log, Gym log, Find Out, Skincare, Period tracker), each with two switches:
+- ☁️ **Google Sheet**: ON for every existing section (works exactly as now), ON for Skincare, **OFF for Period tracker**.
+- 📊 **Excel export**: ON for every section, **OFF for Period tracker** (the doctor export in PER-6 is separate and
+  always available).
+- Switching ☁️ OFF: nothing more of that section is sent; anything still waiting in the outbox is dropped. Rows already
+  in the Sheet stay (a note says I can delete that tab myself in Google Sheets).
+- Switching ☁️ ON: asks "Upload your X existing entries now?" (same no-duplicates upload as "Sync everything now").
+- "Sync everything now" and "Change account" skip sections that are OFF. A Sheet tab is made only when its first row
+  arrives, so sections that are OFF never get a tab.
+- Saved in a new `privacy` settings row (`sheetOff`, `excelOff`: lists of section names). Settings are never synced.
+- 📸 Skin photos are never synced, never in Excel and never in the JSON backup (no switch for them).
+- The full JSON backup (CORE-7) still contains every section's entries (it's my own restore file), except skin photos.
+
+**PIN lock (optional)** for Period tracker and Medical log, each switched on separately, one shared 4-digit PIN.
+- Stored only as a scrambled (hashed) value in settings, never the PIN itself.
+- Asked when the section opens; stays unlocked until the app is closed or in the background for 5 minutes.
+- While locked: the Home card shows only "🔒 Locked · tap to unlock" (no numbers), Quick add and the buddy skip it,
+  and Skincare hides cycle-phase insights.
+- "Forgot PIN?": type the word RESET to remove the PIN. No data is deleted.
+- Plain note in Settings: it stops casual peeking on my phone; it is not encryption.
+
+**Discreet mode (optional)**: Period tracker is called "Cycle 🌙" on Home, the menu, More, Quick add, notifications and
+the buddy, with neutral wording ("Cycle day 1", "Next cycle in ~2 days", "Started ✓" / "Ended ✓", flow shown as
+"Light / Medium / Heavy" only inside the section). Inside the section the real words stay.
+
+| Code | Unit |
+|---|---|
+| PRIV-1 | Settings → 🔒 Privacy: ☁️ Google Sheet switch per section (Period OFF by default), outbox respects it, upload-on-switch-on, "Sync everything now" skips OFF sections |
+| PRIV-2 | 📊 Excel export switch per section (Period OFF by default); skin photos never in Excel or JSON backup |
+| PRIV-3 | Optional 4-digit PIN lock for Period tracker and Medical log (set / change / remove, auto-lock, locked Home card, Forgot PIN) |
+| PRIV-4 | Optional discreet mode: "Cycle 🌙" name and neutral wording on Home, menu, Quick add, buddy and notifications |
+
+---
+
+## SKINCARE: Skincare 🧴 (added 1 Dec 2026)
+Minimum taps: the AM / PM routine and the face rating are **1 tap on the Home card**.
+Folder `skincare/`, screen `#/skincare`, its own pastel accent (`mod-skincare`, a soft latte/cream), emoji 🧴.
+Tabs: ☀️ Today, 🧴 Products, 📊 Insights, 📸 Photos.
+
+**Saved data (new drawers, one storage migration; existing data untouched)**
+- **Product (`skinProducts`):** `name`, `step` (cleanser / toner / serum / moisturiser / sunscreen / mask / other),
+  `when` (am / pm / both), `days` (list of mon…sun; default every day), `openedDate` (optional),
+  `shelfMonths` (optional, months after opening), `startedDate` (first day it was in a routine; for New-product watch),
+  `active` (yes/no; finished products are kept for history), `note` (optional).
+- **Routine done (`skinRoutines`, one per date + slot):** `date`, `slot` (am / pm), `productIds` (ticked),
+  `skippedIds` (scheduled but unticked).
+- **Skin check (`skinChecks`, one per date, saving again replaces it):** `date`, `rating` (1–4 = 😣 😐 🙂 😍),
+  `tags` (acne / dry / oily / redness / glowing), `note` (optional).
+- **Photo (`skinPhotos`, phone only):** `date`, the shrunk image, `note`. Never in the outbox, Sheet, Excel or backup.
+
+**Rules**
+- Today's scheduled products = active products whose `when` matches the slot and whose `days` include today.
+- "☀️ AM done" / "🌙 PM done" ticks all of them in one tap (Undo). Tapping a product afterwards unticks it (skipped).
+- Routine streak = days in a row with every scheduled slot done (a day with nothing scheduled doesn't break it).
+  Consistency % = slots done ÷ slots scheduled over the last 30 days.
+- Expiry = `openedDate` + `shelfMonths`. Alert 14 days before and when expired (Skincare and the Home card).
+- "🛒 Running low" on a product: one tap makes a ✅ Task "🧴 Buy <name>" (no date, normal priority). If that task is
+  already open, it says so instead of making a second one.
+- New-product watch: for 2–4 weeks after `startedDate`, compare my average rating with the 4 weeks before
+  ("Since starting Test Serum: 🙂 3.4 vs 😐 2.6 before"). Shown only with at least 5 ratings on each side.
+- Insights (simple rules, no AI), only with enough data (at least 14 skin checks and 5 days in each group):
+  rating on days after ≥ my sleep target vs shorter nights (😴), on days I met my water goal vs not (💧),
+  and by cycle phase (🌸, from `core/cycle.js`; hidden while Period tracker is PIN-locked, neutral words in discreet
+  mode). "Acne vs cycle phase" counts acne tags (skin check) plus the acne symptom (Period tracker) per phase.
+
+**Home, menu, sync and export:** Home tile and Today card with the two 1-tap buttons (AM / PM, showing ✓ when done),
+the 1-tap face row, and an expiry warning when due. Customise menu / More entry and Quick add. Google Sheet tab
+"Skincare" with a "Type" column (Product / Routine / Skin check) and readable columns, product names instead of IDs
+(only when its ☁️ switch is ON). Excel sheet "Skincare" (when 📊 is ON). Apps Script: paste the new Code.gs once.
+
+| Code | Unit |
+|---|---|
+| SKN-1 | 🧴 Skincare screen, accent, tabs, Home tile and Customise menu / More entry; drawers (migration); 🧴 Products: add / edit / delete (Undo), finished products; "Skincare" Sheet tab and Excel sheet |
+| SKN-2 | ☀️ Today: 1-tap "AM done" / "PM done" (in Skincare and on the Home card) ticking today's scheduled products, tap to untick a skipped one, Undo |
+| SKN-3 | Skin check: 1-tap face rating (Skincare and Home card), optional tags and note, one per day, past checks list |
+| SKN-4 | Routine streak and consistency %, expiry alerts (Skincare + Home), 1-tap "🛒 Running low" → ✅ Task with no duplicates |
+| SKN-5 | New-product watch (2–4 weeks after starting vs 4 weeks before) |
+| SKN-6 | 📊 Insights: skin vs sleep, water and cycle phase, acne vs cycle phase (build after PER-3) |
+| SKN-7 | 📸 Progress photos: add (shrunk), gallery by date, compare two side by side, delete; phone only, with a clear "not backed up" note |
+
+---
+
+## PERIOD: Period tracker 🌸 (added 1 Dec 2026)
+Minimum taps: "Period started" / "Period ended" and today's flow are **1 tap on the Home card**.
+Folder `period/`, screen `#/period`, its own pastel accent (`mod-period`, a soft mauve), emoji 🌸.
+Tabs: ☀️ Today, 🗓️ Calendar, 📊 Cycles, ⚙️ Settings.
+
+**Always shown clearly (Today tab, Calendar and doctor export):** "Predictions are estimates. Don't rely on them for
+contraception. See a doctor if your cycles are very irregular, shorter than 21 days, longer than 35 days, or your
+period lasts more than 7 days."
+
+**Saved data (new drawers, one storage migration; existing data untouched)**
+- **Period (`periods`):** `startDate`, `endDate` ('' while ongoing). Past periods can be added and edited (for history).
+- **Day log (`periodDays`, one per date, saving again replaces it):** `date`, `flow` ('' / light / medium / heavy),
+  `symptoms` (cramps / bloating / headache / back pain / acne / cravings / tiredness), `mood` ('' / 😊 / 😐 / 😢 / 😠),
+  `note` (optional).
+- **Settings (not synced):** `expectReminder` (yes/no, default yes), `pillReminder` (yes/no, default no), `pillTime`
+  ('HH:MM'), `pillTaken` (last date ticked), `gynaeTypeId` (which Medical log visit type to show; pre-picked by a
+  name containing "gynae", may be empty).
+
+**Calculations (`core/cycle.js`, so Skincare can use them without importing the Period module)**
+- Cycle length = days from one start to the next. Averages use the last 6 complete cycles (default 28 / 5 days
+  until 2 cycles are logged, clearly marked "not enough data yet").
+- Predicted next start = last start + average cycle. Estimated fertile window = predicted start − 19 to − 13 days
+  (ovulation about 14 days before). Shown for the next cycle only.
+- Cycle day and phase: menstrual (period days), follicular, ovulation (estimated window), luteal.
+- Irregular flag: shortest and longest of the last 6 cycles differ by more than 7 days, or any cycle < 21 or > 35 days,
+  or a period > 7 days. Shows the gentle "see a doctor" note.
+
+**Reminders** (phone notification when the app is open or recently used, banner on app open, same limits as Tasks):
+"Period expected in 2 days" (once per cycle) and the optional daily pill reminder at a chosen time with a 1-tap
+"✓ Taken" (on Home card and in the banner).
+
+**Links:** Medical log visits of the chosen type appear on the calendar as 🩺 (date only; tap opens the visit).
+Skincare uses `core/cycle.js` for cycle-phase insights (SKN-6).
+
+**Export for my doctor:** choose a range (last 6 months / 12 months / all). Excel file with a Summary sheet (average
+cycle and period length, irregular flag, the estimate note), a Cycles sheet (start, end, cycle length, period length)
+and a Daily log sheet (date, flow, symptoms, mood, note). PDF: a printable page in the same layout → phone's Print →
+"Save as PDF" (no library, works offline). Works whatever the 📊 Excel switch says, because I start it myself.
+
+**Home, menu, sync and export:** Home tile and Today card with the 1-tap "🌸 Period started" (changes to
+"Period ended" during a period), the 1-tap flow row during a period, cycle day and "next in ~X days"; Customise menu /
+More entry and Quick add. Google Sheet tab "Cycle" with a "Type" column (Period / Day log) only when its ☁️ switch is
+turned ON (OFF by default). Excel sheet "Cycle" only when its 📊 switch is ON (OFF by default).
+
+| Code | Unit |
+|---|---|
+| PER-1 | 🌸 Period screen, accent, tabs, Home tile and Customise menu / More entry; drawers (migration); 1-tap "Period started" / "Period ended" (screen and Home card, Undo); add / edit / delete past periods; estimate note; "Cycle" Sheet tab and Excel sheet (OFF by default) |
+| PER-2 | Day log: 1-tap flow during a period (screen and Home card), symptom chips, mood and note on any day |
+| PER-3 | `core/cycle.js`: average cycle and period length, predicted next period, fertile window, cycle day and phase, irregular flag; 📊 Cycles tab and Home card line |
+| PER-4 | 🗓️ Calendar: month view with period days, logged days, predicted period, fertile window, 🩺 gynaecologist visits from Medical log; tap a day to log |
+| PER-5 | Reminders: "expected in 2 days" and optional daily pill reminder with 1-tap "✓ Taken" |
+| PER-6 | "Export for my doctor": range picker, Excel file (Summary, Cycles, Daily log) and printable page for PDF |
+
+---
+
 ## Suggested build order
 CORE-1 → CORE-2 → CORE-3 → CORE-4 → CORE-5 → WTR-1 → SHEETS-SYNC → WTR-2 → CORE-6 → WTR-3 → WGT-1…3 →
 SLP-1…2 → MON-1…6 → TSK-1…2 → CORE-9 → TSK-3…4 → RDG-1…4 → FOOD-1…6 → MED-1…6 →
-CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…15 → FO-0…10 → FOOD-7…12
+CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…15 → FO-0…10 → FOOD-7…12 →
+PRIV-1 → PRIV-2 → SKN-1…5 → PER-1…6 → SKN-6 → SKN-7 → PRIV-3 → PRIV-4
 
 ---
 
