@@ -2329,3 +2329,31 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Changing or deleting a period doesn't remove flow already saved on those days (it stays in the day log).
 - There's no list of past logged days yet; pick the day to see or change it (the PER-4 calendar will show them).
+
+## PER-3: 📊 Cycles tab and predictions (1 Dec 2026)
+**Built**
+- `core/cycle.js` now works out (so Skincare can use it later in SKN-6):
+  - **Average cycle and period length** from the last 6 complete cycles / ended periods. Until there are 2, it
+    uses 28 / 5 days, marked "not enough data yet".
+  - **Next period** = last start + average cycle, and the **fertile window** (19 to 13 days before it), for the
+    next cycle only.
+  - **Cycle day and phase** for any date: 🌸 Period, 🌱 Follicular, 🥚 Ovulation (the estimated window), 🌙 Luteal.
+  - **Irregular flag**: cycles differ by more than 7 days, any cycle under 21 or over 35 days, or a period over 7 days.
+  - Late: when the expected day has passed, it says "3 days late" (and hides the fertile window).
+  - Gaps: a cycle over 90 days (probably forgotten logging) is listed as "Gap?" but left out of the averages and the
+    irregular check. If the last period started over 90 days ago, no prediction is shown.
+- 📊 Cycles tab (was "Coming soon"): **This cycle** (cycle day and phase with a one-line explanation, next period
+  date with "in ~X days" or "X days late", fertile window), **Your averages**, **A gentle note 💗** (only when
+  irregular, saying why and suggesting a doctor), **Past cycles** (newest first, cycle and period length), and the
+  estimate note.
+- Home 🌸 card: new line "Cycle day 12 · Next in ~18 days" (or "3 days late"). Home tile shows "Next in ~18 days"
+  instead of "Last: …" (still "Day 3 of period" during a period).
+- Saved data: nothing new and no storage upgrade; it's all worked out from the saved periods.
+- Files: changed `core/cycle.js`, `period/index.js`, `core/home.js`, `core/styles.css`, `sw.js` (CACHE_VERSION 39).
+  No new files.
+- Checked at 360px on a blank test copy with fake data (wiped afterwards): regular cycles, one ongoing period,
+  irregular + gap, late, no periods, Home card and tile, no errors.
+
+**Known issues**
+- The ⚙️ Settings and 🗓️ Calendar tabs still say "Coming soon" (PER-5, PER-4).
+- Phase is shown on the Cycles tab and Home only; the ☀️ Today tab doesn't show it (not asked for).

@@ -243,8 +243,15 @@ async function period(day) {
     main = action === 'endedToday' ? 'Your period ended today ✓' : `Last period started ${formatDate(last.startDate)}`;
     sub = `${cycle.periodWords(last, day).range} · ${cycle.periodWords(last, day).length}`;
   }
+  // PER-3: "Cycle day 12 · Next in ~16 days" under the main lines.
+  let cycleLine = '';
+  if (periods.length) {
+    const stats = cycle.cycleStats(periods, day);
+    const ph = cycle.phaseOn(periods, day, stats.avgCycle);
+    cycleLine = [ph ? `Cycle day ${ph.day}` : '', cycle.nextWords(stats)].filter(Boolean).join(' · ');
+  }
   const box = el('div', { className: 'card today-card today-card--actions mod-period' });
-  const top = todayCard('period', { main, sub, empty: !periods.length });
+  const top = todayCard('period', { main, sub, empty: !periods.length, bar: cycleLine ? el('span', { className: 'muted today-card__sub', text: cycleLine }) : null });
   top.className = 'today-card__open';
   top.querySelector('.today-card__bar-space')?.remove();
   // Redraw whichever Period card is on screen now (an earlier tap may already have replaced this one).
@@ -554,12 +561,13 @@ const TILE_STATS = {
     const n = (await list('skinProducts')).filter((p) => p.active !== false).length;
     return n ? `${n} product${n === 1 ? '' : 's'} in use` : '';
   },
-  // PER-1: 🌸 "Day 3 of period", or when the last one started.
+  // PER-1: 🌸 "Day 3 of period", or when the last one started. PER-3: "Next in ~16 days" / "3 days late" when known.
   async period(day) {
     const periods = await cycle.loadPeriods();
     const current = cycle.ongoing(periods);
     if (current) return `Day ${cycle.periodLength(current, day)} of period`;
-    return periods.length ? `Last: ${formatDate(periods[0].startDate)}` : '';
+    if (!periods.length) return '';
+    return cycle.nextWords(cycle.cycleStats(periods, day)) || `Last: ${formatDate(periods[0].startDate)}`;
   },
 };
 

@@ -1,9 +1,9 @@
 // 🌸 Period tracker rules (PER-1), shared by the Period screen and the Home Today card.
 // Modules can't import from each other, so the rules live here, in one place.
 // PER-2: the day log (flow, symptoms, mood, note; one per date).
-// PER-3 adds the cycle calculations (averages, predictions, phase) to this file, so Skincare can use them too.
+// PER-3: the cycle calculations (averages, predictions, cycle day and phase, irregular flag), so Skincare can use them too.
 import { list, listByDate, add, update, remove, restore } from './storage.js';
-import { today, daysBetween, formatDate } from './dates.js';
+import { today, daysBetween, formatDate, addDays } from './dates.js';
 
 /** Always shown on the Today tab (and later the Calendar and doctor export). */
 export const ESTIMATE_NOTE = 'Predictions are estimates. Don’t rely on them for contraception. See a doctor if your '
@@ -171,4 +171,110 @@ export function dayLogWords(log) {
   if (words.length) parts.push(words.join(', '));
   if (log.note) parts.push('📝 note');
   return parts.join(' · ');
+}
+
+// ---------- Cycle calculations (PER-3) ----------
+// A cycle runs from one period's start to the next one's start.
+// Averages use the last 6 complete cycles (and the last 6 ended periods). Until there are 2, we use 28 / 5 days.
+// A cycle longer than 90 days is most likely forgotten logging: it is listed as a "gap?" but not counted.
+export const DEFAULT_CYCLE = 28;
+export const DEFAULT_PERIOD = 5;
+const LAST_N = 6;
+const GAP_DAYS = 90;
+
+export const PHASES = {
+  menstrual: { emoji: '🌸', word: 'Period', hint: 'Your period days.' },
+  follicular: { emoji: '🌱', word: 'Follicular', hint: 'After your period, before the fertile window.' },
+  ovulation: { emoji: '🥚', word: 'Ovulation', hint: 'The estimated fertile window.' },
+  luteal: { emoji: '🌙', word: 'Luteal', hint: 'After the fertile window, before your next period.' },
+};
+
+const average = (nums) => Math.round(nums.reduce((s, n) => s + n, 0) / nums.length);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Every complete cycle, newest first: { startDate, nextStart, length, periodLength (null if not ended), gap }. */
+export function cycleList(periods) {
+  const asc = [...periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const out = [];
+  for (let i = 0; i < asc.length - 1; i += 1) {
+    const p = asc[i];
+    const length = daysBetween(p.startDate, asc[i + 1].startDate);
+    out.push({ startDate: p.startDate, nextStart: asc[i + 1].startDate, length, periodLength: p.endDate ? periodLength(p) : null, gap: length > GAP_DAYS });
+  }
+  return out.reverse();
+}
+
+/**
+ * Everything the Cycles tab and Home need, worked out from the saved periods (newest first, as loadPeriods gives).
+ * { avgCycle, avgPeriod, cycleCount, periodCount, enoughCycles, enoughPeriods, cycles,
+ *   next (predicted start or ''), daysUntil, late (days late, 0 if not), fertile ({ from, to } or null),
+ *   irregular, reasons (plain words) }
+ */
+export function cycleStats(periods, day = today()) {
+  const cycles = cycleList(periods);
+  const counted = cycles.filter((c) => !c.gap).slice(0, LAST_N).map((c) => c.length);
+  const ended = periods.filter((p) => p.endDate).slice(0, LAST_N).map((p) => periodLength(p));
+  const enoughCycles = counted.length >= 2;
+  const enoughPeriods = ended.length >= 2;
+  const avgCycle = enoughCycles ? average(counted) : DEFAULT_CYCLE;
+  const avgPeriod = enoughPeriods ? average(ended) : DEFAULT_PERIOD;
+
+  // Irregular flag (as in SPEC): cycles differ by more than 7 days, any cycle < 21 or > 35 days, or a period > 7 days.
+  const reasons = [];
+  if (counted.length >= 2) {
+    const spread = Math.max(...counted) - Math.min(...counted);
+    if (spread > 7) reasons.push(`your cycles differ by up to ${plural(spread, 'day')}`);
+  }
+  const short = counted.filter((n) => n < 21);
+  const long = counted.filter((n) => n > 35);
+  if (short.length) reasons.push(`${short.length === 1 ? 'a cycle was' : `${short.length} cycles were`} shorter than 21 days`);
+  if (long.length) reasons.push(`${long.length === 1 ? 'a cycle was' : `${long.length} cycles were`} longer than 35 days`);
+  const longPeriods = ended.filter((n) => n > 7).length;
+  if (longPeriods) reasons.push(`${longPeriods === 1 ? 'a period' : `${longPeriods} periods`} lasted more than 7 days`);
+
+  // Prediction: last start + average cycle. Not shown if the last start is so long ago it looks like a gap.
+  let next = '';
+  let daysUntil = null;
+  let late = 0;
+  let fertile = null;
+  const last = periods[0];
+  if (last && daysBetween(last.startDate, day) <= GAP_DAYS) {
+    next = addDays(last.startDate, avgCycle);
+    daysUntil = daysBetween(day, next);
+    if (daysUntil < 0 && !ongoing(periods)) late = -daysUntil;
+    // Fertile window for the next cycle only: 19 to 13 days before the predicted start. Hidden while late.
+    if (!late) fertile = { from: addDays(next, -19), to: addDays(next, -13) };
+  }
+
+  return {
+    avgCycle, avgPeriod, cycleCount: counted.length, periodCount: ended.length, enoughCycles, enoughPeriods, cycles,
+    next, daysUntil, late, fertile, irregular: reasons.length > 0, reasons,
+  };
+}
+
+/**
+ * Cycle day and phase for any date: { day, phase } or null (before the first period, or in a long gap).
+ * Pass avgCycle from cycleStats when asking about many days (Skincare), so it isn't worked out each time.
+ */
+export function phaseOn(periods, ymd, avgCycle = cycleStats(periods, ymd).avgCycle) {
+  const start = periods.find((p) => p.startDate <= ymd); // newest first, so this is the latest start on or before ymd
+  if (!start) return null;
+  const dayNo = daysBetween(start.startDate, ymd) + 1;
+  if (dayNo > GAP_DAYS) return null;
+  if (periodOn(periods, ymd)) return { day: dayNo, phase: 'menstrual' };
+  // The next start: the real one if it is saved, otherwise the predicted one.
+  const after = periods.filter((p) => p.startDate > ymd);
+  const nextStart = after.length ? after[after.length - 1].startDate : addDays(start.startDate, avgCycle);
+  if (ymd < addDays(nextStart, -19)) return { day: dayNo, phase: 'follicular' };
+  if (ymd <= addDays(nextStart, -13)) return { day: dayNo, phase: 'ovulation' };
+  return { day: dayNo, phase: 'luteal' };
+}
+
+/** "Next in ~12 days", "Expected today", "Expected tomorrow" or "3 days late". '' if there's no estimate. */
+export function nextWords(stats) {
+  if (!stats.next) return '';
+  if (stats.late) return `${plural(stats.late, 'day')} late`;
+  if (stats.daysUntil <= 0) return 'Expected today';
+  if (stats.daysUntil === 1) return 'Expected tomorrow';
+  return `Next in ~${stats.daysUntil} days`;
 }

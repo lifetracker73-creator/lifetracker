@@ -1,15 +1,17 @@
 // 🌸 Period tracker screens.
 // Tabs: ☀️ Today, 🗓️ Calendar, 📊 Cycles, ⚙️ Settings ("#/period/<tab>").
 // PER-1: ☀️ Today: 1-tap "Period started" / "Period ended" (Undo), the estimate note, past periods
-// (add / change / delete with Undo). Calendar (PER-4), Cycles (PER-3) and Settings (PER-5) come later.
+// (add / change / delete with Undo). Calendar (PER-4) and Settings (PER-5) come later.
+// PER-3: 📊 Cycles: cycle day and phase, next period, fertile window, averages, irregular note, past cycles.
 // PER-2: ☀️ Today: "How are you?" day log for any day (date picker): 1-tap flow on period days, symptom chips,
 // mood and a note. Each tap saves.
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
-import { today, formatDate } from '../core/dates.js';
+import { today, formatDate, addDays } from '../core/dates.js';
 import {
   ESTIMATE_NOTE, loadPeriods, ongoing, todayAction, periodLength, periodWords, startPeriod, endPeriod,
   checkPeriod, addPeriod, changePeriod, deletePeriod, periodOn,
   FLOWS, SYMPTOMS, MOODS, MAX_DAY_NOTE, flowInfo, moodInfo, symptomList, getDayLog, saveDayLog, dayLogWords,
+  cycleStats, phaseOn, nextWords, PHASES,
 } from '../core/cycle.js';
 
 const TABS = [['today', '☀️ Today'], ['calendar', '🗓️ Calendar'], ['cycles', '📊 Cycles'], ['settings', '⚙️ Settings']];
@@ -313,15 +315,77 @@ function pillRow(items, picked, onToggle) {
   return el('div', { className: 'pill-wrap', role: 'group', 'aria-label': 'Symptoms' }, buttons);
 }
 
-// ---------- 🗓️ Calendar (PER-4), 📊 Cycles (PER-3), ⚙️ Settings (PER-5) come later ----------
+// ---------- 📊 Cycles (PER-3) ----------
+// This cycle (day, phase, next period, fertile window), averages, a gentle note if irregular, and past cycles.
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+
+async function cyclesTab() {
+  const periods = await loadPeriods();
+  const note = card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] });
+  if (!periods.length) {
+    return [
+      card({ title: 'Cycles', module: 'period', children: [emptyState({ emoji: '📊', title: 'No periods yet', text: 'Log your periods on the ☀️ Today tab. Once there are two, you’ll see your cycles here.' })] }),
+      note,
+    ];
+  }
+  const day = today();
+  const s = cycleStats(periods, day);
+
+  // This cycle
+  const now = [];
+  const ph = phaseOn(periods, day, s.avgCycle);
+  if (ph) {
+    const info = PHASES[ph.phase];
+    now.push(
+      el('p', { className: 'period-now', text: `${info.emoji} Cycle day ${ph.day} · ${info.word}` }),
+      el('p', { className: 'muted', text: info.hint }),
+    );
+  } else {
+    now.push(el('p', { className: 'muted', text: `Your last period started ${formatDate(periods[0].startDate)}, a long time ago. Tap “Period started” when the next one begins.` }));
+  }
+  if (s.next) {
+    now.push(el('p', { className: 'period-label', text: s.late
+      ? `Next period was expected ${formatDate(s.next)} · ${days(s.late)} late`
+      : `Next period: ${formatDate(s.next)} · ${nextWords(s).replace(/^Next in/, 'in').replace(/^Expected/, 'expected')}` }));
+  }
+  if (s.fertile) now.push(el('p', { text: `Fertile window (estimate): ${formatDate(s.fertile.from)} → ${formatDate(s.fertile.to)}` }));
+
+  // Averages
+  const notYet = ' · not enough data yet';
+  const averages = [
+    el('p', { className: 'period-label', text: `Average cycle: ${days(s.avgCycle)}${s.enoughCycles ? '' : notYet}` }),
+    el('p', { className: 'period-label', text: `Average period: ${days(s.avgPeriod)}${s.enoughPeriods ? '' : notYet}` }),
+    el('p', { className: 'muted', text: s.enoughCycles
+      ? `From your last ${s.cycleCount} cycles.`
+      : 'Until two cycles are logged, a usual 28-day cycle and 5-day period are used.' }),
+  ];
+
+  // Past cycles, newest first
+  const past = s.cycles.length
+    ? list(s.cycles.map((c) => listItem({
+      title: `${formatDate(c.startDate)} → ${formatDate(addDays(c.nextStart, -1))}`,
+      subtitle: c.gap
+        ? `Gap? ${days(c.length)} · not counted in averages`
+        : `Cycle ${days(c.length)} · Period ${c.periodLength ? days(c.periodLength) : 'no end date'}`,
+    })))
+    : emptyState({ emoji: '🌸', title: 'No full cycles yet', text: 'A cycle runs from one period’s start to the next. Log your next period to see the first one.' });
+
+  return [
+    card({ title: 'This cycle', module: 'period', children: [el('div', { className: 'stack period-stats' }, now)] }),
+    card({ title: 'Your averages', module: 'period', children: [el('div', { className: 'stack period-stats' }, averages)] }),
+    ...(s.irregular ? [card({ title: 'A gentle note 💗', module: 'period', children: [el('p', { className: 'period-note', text:
+      `Your cycles look a bit irregular: ${s.reasons.join('; ')}. That can happen for lots of reasons, but it’s worth mentioning to a doctor.` })] })] : []),
+    card({ title: 'Past cycles', module: 'period', children: [past] }),
+    note,
+  ];
+}
+
+// ---------- 🗓️ Calendar (PER-4), ⚙️ Settings (PER-5) come later ----------
 function comingSoon(title, emoji, text) {
   return [card({ title, module: 'period', children: [emptyState({ emoji, title: 'Coming soon', text })] })];
 }
 async function calendarTab() {
   return comingSoon('Calendar', '🗓️', 'A month view with your period days, logged days and estimates.');
-}
-async function cyclesTab() {
-  return comingSoon('Cycles', '📊', 'Once you’ve logged a couple of periods, you’ll see your average cycle and period length here.');
 }
 async function settingsTab() {
   return comingSoon('Settings', '⚙️', 'Reminders (“expected in 2 days” and an optional daily pill reminder) will be set up here.');
