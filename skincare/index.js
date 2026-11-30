@@ -1,11 +1,12 @@
 // 🧴 Skincare module screens.
 // Tabs: ☀️ Today, 🧴 Products, 📊 Insights, 📸 Photos ("#/skincare/<tab>").
 // SKN-1: 🧴 Products: add / edit / delete (Undo), mark a product finished (kept for history) or use it again.
-// Today (SKN-2, SKN-3), Insights (SKN-6) and Photos (SKN-7) come later; their tabs show a short note for now.
+// SKN-2: ☀️ Today: 1-tap AM / PM done, tap a product to untick (skipped), Undo. Skin check (SKN-3), Insights (SKN-6) and Photos (SKN-7) come later; their tabs show a short note for now.
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
 import { add, update, remove, restore, list as listAll } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
+import { SLOTS, loadDay, markSlotDone, toggleProduct } from '../core/skincare.js';
 
 const TABS = [['today', '☀️ Today'], ['products', '🧴 Products'], ['insights', '📊 Insights'], ['photos', '📸 Photos']];
 
@@ -182,21 +183,69 @@ export async function render(root, { path = [] } = {}) {
   await openTab(tab);
 }
 
-// ---------- ☀️ Today (SKN-2, SKN-3 later) ----------
+// ---------- ☀️ Today (SKN-2; skin check comes in SKN-3) ----------
+// One card per slot: today's products, a 1-tap "☀️ AM done" / "🌙 PM done" (Undo), then tap a
+// product to untick it (skipped) or tick it back.
 async function todayTab({ goTo }) {
-  const products = (await listAll('skinProducts')).filter((p) => p.active !== false);
-  return [card({
-    title: 'Today',
-    module: 'skincare',
-    children: [emptyState({
-      emoji: '☀️',
-      title: 'One-tap AM / PM routine is coming soon',
-      text: products.length
-        ? `You have ${products.length} product${products.length === 1 ? '' : 's'} ready for it.`
-        : 'Start by adding the products you use.',
-      action: button({ label: '🧴 Go to Products', variant: 'secondary', onClick: () => goTo('products') }),
-    })],
-  })];
+  const boxes = { am: el('div'), pm: el('div') };
+  const day = today();
+
+  async function draw() {
+    const data = await loadDay(day);
+    if (!data.products.some((p) => p.active !== false)) {
+      boxes.am.replaceChildren(emptyState({
+        emoji: '🧴', title: 'No products yet', text: 'Add the products you use and they’ll show up here.',
+        action: button({ label: '🧴 Go to Products', variant: 'secondary', onClick: () => goTo('products') }),
+      }));
+      show(cards[1], false);
+      return;
+    }
+    show(cards[1], true);
+    for (const slot of Object.keys(SLOTS)) boxes[slot].replaceChildren(...slotNodes(slot, data[slot]));
+  }
+
+  function slotNodes(slot, { routine, items }) {
+    const s = SLOTS[slot];
+    if (!items.length) return [emptyState({ emoji: s.emoji, title: 'Nothing scheduled 🌿', text: `No ${s.long.toLowerCase()} products for today.` })];
+    const rows = list(items.map(({ product, done }) => listItem({
+      title: `${routine ? (done ? '✅' : '⏭️') : '▫️'} ${product.name}`,
+      subtitle: routine && !done ? `${stepLabel(product.step)} · skipped · tap to tick` : stepLabel(product.step),
+      onClick: routine ? () => toggle(routine, product, done) : undefined,
+    })));
+    if (routine) {
+      const n = items.filter((i) => i.done).length;
+      return [el('p', { className: 'muted', text: `✓ ${s.word} done · ${n} of ${items.length} used · tap a product to untick it` }), rows];
+    }
+    return [rows, button({ label: `${s.emoji} ${s.word} done`, variant: 'primary', block: true, onClick: () => markDone(slot) })];
+  }
+
+  async function markDone(slot) {
+    const undo = await markSlotDone(slot, day);
+    await draw();
+    if (!undo) return;
+    toast({
+      message: `${SLOTS[slot].emoji} ${SLOTS[slot].word} routine done ✨`,
+      actionLabel: 'Undo',
+      onAction: async () => { await undo(); if (boxes.am.isConnected) await draw(); },
+    });
+  }
+
+  async function toggle(routine, product, wasDone) {
+    const undo = await toggleProduct(routine, product.id);
+    await draw();
+    toast({
+      message: wasDone ? `Skipped “${product.name}” today` : `Ticked “${product.name}” ✅`,
+      actionLabel: 'Undo',
+      onAction: async () => { await undo(); if (boxes.am.isConnected) await draw(); },
+    });
+  }
+
+  const cards = [
+    card({ title: '☀️ Morning', module: 'skincare', children: [boxes.am] }),
+    card({ title: '🌙 Evening', module: 'skincare', children: [boxes.pm] }),
+  ];
+  await draw();
+  return cards;
 }
 
 // ---------- 📊 Insights (SKN-6 later) ----------

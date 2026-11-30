@@ -2164,3 +2164,27 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - Paste the new Code.gs into Google once after the next "release", or Skincare rows can't be sent to the Sheet.
 - No Home Today card for Skincare yet (comes with the AM / PM buttons in SKN-2).
+
+## SKN-2: ☀️ One-tap AM / PM skincare routine (1 Dec 2026)
+**Built**
+- 🧴 Skincare → ☀️ Today now shows a ☀️ Morning and a 🌙 Evening card with today's products in routine order
+  (products in use, set for that time of day and for today's weekday). One tap on "☀️ AM done" / "🌙 PM done" ticks
+  them all, with Undo. Afterwards, tapping a product unticks it (⏭️ skipped) or ticks it back, each with Undo.
+  "Nothing scheduled 🌿" when a time of day has no products today; a "Go to Products" button when there are none.
+- A product added after a routine is done waits until tomorrow (it isn't added to today's done routine).
+- Home: new 🧴 Skincare Today card ("1 of 2 routines done", "☀️ 2 products · 🌙 2 products") with the two 1-tap
+  buttons, which turn into "✓ AM done" / "✓ PM done" (tapping those opens Skincare). Undo works on Home too.
+- Saved data: one `skinRoutines` record per day and time of day (products done + skipped), as planned in SPEC; no
+  change to how data is structured. A product's `startedDate` is filled the first time it is ticked in a routine
+  (Undo clears it again).
+- Google Sheet "Skincare" tab and Excel: Routine rows with "Morning / evening", "Products done" and
+  "Products skipped" as product names (set up in SKN-1).
+- Files: new `core/skincare.js` (routine rules shared by Skincare and Home); changed `skincare/index.js`,
+  `core/home.js`, `core/styles.css`, `sw.js` (CACHE_VERSION 33, new file in the list).
+- Checked at 360px in light and dark mode on a blank test copy with fake products (wiped afterwards): weekday-only
+  product hidden on other days, AM done, untick / tick back, Undo on both screens, product added later not shown,
+  Sheet rows, 44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- The Home Skincare card is a little taller than the other Today cards because of its two buttons.
+- Paste the new Code.gs into Google once after the next "release" (from SKN-1), or Skincare rows can't be sent.

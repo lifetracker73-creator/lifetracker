@@ -1,11 +1,12 @@
 // HOME-1: "📅 Today" cards on the home screen, one per module, summarising today.
 // Everything is worked out from saved data; nothing new is stored.
-import { el, badge, card, button, modules, progressBar } from './ui.js';
+import { el, badge, card, button, modules, progressBar, toast } from './ui.js';
 import { list, listByDate, listByDateRange, getSettings } from './storage.js';
 import { today, formatTime, sleepMinutes, formatDuration, addDays, daysBetween, dateRange, monthStart, currentHour, weekStart } from './dates.js';
 import { barChart } from './charts.js';
 import { formatMl, formatMoney, formatNumber, formatG, formatKg } from './format.js';
 import * as fo from './findout.js';
+import * as skin from './skincare.js';
 
 const WATER_DEFAULTS = { dailyGoalMl: 2500 };
 const FOOD_DEFAULT_TARGETS = { kcal: 2000, proteinG: 60 };
@@ -152,7 +153,50 @@ async function findout(day) {
   return todayCard('findout', { main: 'Find out where your time goes', sub: 'Tap to add your numbers ⏳', empty: true });
 }
 
-const BUILDERS = { water, sleep, food, money, tasks, gym, findout };
+// SKN-2: 🧴 Skincare: the same card look, plus 1-tap "☀️ AM done" / "🌙 PM done" buttons (✓ once done).
+// Buttons can't sit inside a link, so the top part is the link and the buttons sit below it.
+async function skincare(day) {
+  const data = await skin.loadDay(day);
+  const slots = Object.keys(skin.SLOTS);
+  const due = slots.filter((s) => data[s].items.length);
+  const done = due.filter((s) => data[s].routine);
+  let main = 'No products yet';
+  let sub = 'Tap to add your products 🧴';
+  if (data.products.some((p) => p.active !== false)) {
+    if (!due.length) { main = 'Nothing scheduled today 🌿'; sub = 'A rest day for your skin'; } else {
+      main = done.length === due.length ? 'Routine done today ✨' : `${done.length} of ${due.length} routine${due.length === 1 ? '' : 's'} done`;
+      sub = due.map((s) => `${skin.SLOTS[s].emoji} ${data[s].items.length} product${data[s].items.length === 1 ? '' : 's'}`).join(' · ');
+    }
+  }
+  const box = el('div', { className: 'card today-card today-card--actions mod-skincare' });
+  const top = todayCard('skincare', { main, sub, empty: !due.length });
+  top.className = 'today-card__open';
+  top.querySelector('.today-card__bar-space')?.remove();
+  // Redraw whichever Skincare card is on screen now (an earlier tap may already have replaced this one).
+  const redraw = async () => {
+    const fresh = await skincare(day);
+    document.querySelector('.today-card--actions.mod-skincare')?.replaceWith(fresh);
+  };
+  const buttons = slots.map((slot) => {
+    const s = skin.SLOTS[slot];
+    if (!data[slot].items.length) return button({ label: `${s.emoji} Nothing`, variant: 'secondary', disabled: true });
+    if (data[slot].routine) return button({ label: `✓ ${s.word} done`, variant: 'secondary', onClick: () => { location.hash = '#/skincare'; } });
+    return button({
+      label: `${s.emoji} ${s.word} done`,
+      variant: 'primary',
+      onClick: async () => {
+        const undo = await skin.markSlotDone(slot, day);
+        await redraw();
+        if (!undo) return;
+        toast({ message: `${s.emoji} ${s.word} routine done ✨`, actionLabel: 'Undo', onAction: async () => { await undo(); await redraw(); } });
+      },
+    });
+  });
+  box.append(top, el('div', { className: 'btn-row today-card__actions' }, buttons));
+  return box;
+}
+
+const BUILDERS = { water, sleep, food, money, tasks, gym, findout, skincare };
 
 /**
  * The "📅 Today" section: one card per module (water, sleep, food, money, tasks),
