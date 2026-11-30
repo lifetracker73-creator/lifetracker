@@ -53,6 +53,9 @@ const SKIN_STEPS = [
 ];
 const SKIN_WHEN = [['am', 'Morning'], ['pm', 'Evening'], ['both', 'Morning + evening']];
 const SKIN_DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+// SKN-3: skin check words.
+const SKIN_RATINGS = [[1, '😣 Bad'], [2, '😐 Okay'], [3, '🙂 Good'], [4, '😍 Great']];
+const SKIN_TAGS = [['acne', 'Acne'], ['dry', 'Dry'], ['oily', 'Oily'], ['redness', 'Redness'], ['glowing', 'Glowing']];
 
 // Fields that point at another entry: shown in the Sheet by that entry's name.
 const LINKS = {
@@ -91,10 +94,15 @@ const STORE_FIELDS = {
     active: ['In use'],
   },
   skinRoutines: { slot: ['Morning / evening', 'skinWhen'], productIds: ['Products done'], skippedIds: ['Products skipped'] },
+  skinChecks: { rating: ['Rating', 'skinRatings'], tags: null }, // SKN-3: tags get their own column in toRow()
 };
 
-// SKN-1: a product's days as "Every day" or "Mon, Wed, Fri".
+// SKN-1: a product's days as "Every day" or "Mon, Wed, Fri". SKN-3: a skin check's tags as "Acne, Dry".
 function skinColumns(storeName, record) {
+  if (storeName === 'skinChecks') {
+    const tags = Array.isArray(record.tags) ? record.tags : [];
+    return [['Tags', SKIN_TAGS.filter(([k]) => tags.includes(k)).map(([, w]) => w).join(', ')]];
+  }
   if (storeName !== 'skinProducts') return [];
   const days = Array.isArray(record.days) ? record.days : [];
   const text = days.length === 7 ? 'Every day' : SKIN_DAYS.filter(([k]) => days.includes(k)).map(([, w]) => w).join(', ');
@@ -257,6 +265,7 @@ async function loadNames() {
   // 🧴 Skincare words (SKN-1).
   names.skinSteps = new Map(SKIN_STEPS);
   names.skinWhen = new Map(SKIN_WHEN);
+  names.skinRatings = new Map(SKIN_RATINGS); // SKN-3
   return names;
 }
 

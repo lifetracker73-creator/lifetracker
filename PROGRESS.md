@@ -2188,3 +2188,27 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 **Known issues**
 - The Home Skincare card is a little taller than the other Today cards because of its two buttons.
 - Paste the new Code.gs into Google once after the next "release" (from SKN-1), or Skincare rows can't be sent.
+
+## SKN-3: 🪞 Skin check (1 Dec 2026)
+**Built**
+- 🧴 Skincare → ☀️ Today has a new "How's your skin today?" card: four faces 😣 😐 🙂 😍 (Bad / Okay / Good / Great).
+  One tap saves today's rating, with Undo. Tapping another face changes it (still one check per day).
+- After rating: optional tags (Acne, Dry, Oily, Redness, Glowing; one tap each, saved straight away) and an optional
+  note with "Save note" (up to 500 letters). A half-typed note is kept when you tap a tag.
+- "Past skin checks" card: a folded list of earlier days, newest first ("Monday, 30 Nov 2026 · 🙂 Good · 🏜️ Dry").
+  Tap one to change its face, tags or note (Save has Undo), or delete it (🗑️ or "Delete skin check", with Undo).
+- Home: the Skincare Today card now has a row of the four faces under the AM / PM buttons. One tap saves today's
+  rating (Undo); the chosen face is filled. Tags and note stay in the Skincare screen.
+- Google Sheet "Skincare" tab and Excel: Skin check rows with "Rating" as words ("🙂 Good") and "Tags" ("Acne, Dry").
+- Saved data: uses the `skinChecks` drawer made in SKN-1 (date, rating 1–4, tags, note), as planned in SPEC; no change
+  to how data is structured.
+- Files: changed `core/skincare.js`, `skincare/index.js`, `core/home.js`, `core/sync.js`, `core/styles.css`, `sw.js`
+  (CACHE_VERSION 34).
+- Checked at 360px in light and dark mode on a blank test copy with fake data (wiped afterwards): rate, change, Undo,
+  tags, note (and the 500-letter limit), editing / deleting past checks with Undo, Home faces with Undo, Sheet rows,
+  44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- The Home Skincare card is now a bit taller again (AM / PM buttons plus the face row).
+- A day you missed can't be added later (not in SPEC); past checks can only be changed or deleted.
+- Paste the new Code.gs into Google once after the next "release" (from SKN-1), or Skincare rows can't be sent.

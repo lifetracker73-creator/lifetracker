@@ -96,3 +96,44 @@ export async function toggleProduct(routine, productId) {
     for (const id of started) await update('skinProducts', id, { startedDate: null });
   };
 }
+
+// ---------- 🪞 Skin check (SKN-3): one per day, saving again replaces it ----------
+export const RATINGS = [
+  { value: 1, emoji: '😣', word: 'Bad' },
+  { value: 2, emoji: '😐', word: 'Okay' },
+  { value: 3, emoji: '🙂', word: 'Good' },
+  { value: 4, emoji: '😍', word: 'Great' },
+];
+export const SKIN_TAGS = [
+  { value: 'acne', label: '🔴 Acne' },
+  { value: 'dry', label: '🏜️ Dry' },
+  { value: 'oily', label: '💧 Oily' },
+  { value: 'redness', label: '🌹 Redness' },
+  { value: 'glowing', label: '✨ Glowing' },
+];
+export const ratingInfo = (n) => RATINGS.find((r) => r.value === Number(n)) || null;
+
+/** The skin check saved for a date, or null. */
+export async function getCheck(ymd) {
+  return (await listByDate('skinChecks', ymd))[0] || null;
+}
+
+/**
+ * Save a date's skin check (rating and/or tags / note). Makes it if there is none yet, otherwise
+ * changes the one already there (never a second one). Gives back { check, undo }.
+ */
+export async function saveCheck(ymd, changes) {
+  const before = await getCheck(ymd);
+  if (before) {
+    const check = await update('skinChecks', before.id, changes);
+    return { check, undo: () => restore('skinChecks', before) };
+  }
+  const check = await add('skinChecks', { date: ymd, rating: null, tags: [], note: '', ...changes });
+  return { check, undo: () => remove('skinChecks', check.id) };
+}
+
+/** Delete a skin check. Gives back an undo() that puts it back. */
+export async function deleteCheck(check) {
+  const removed = await remove('skinChecks', check.id);
+  return async () => { if (removed) await restore('skinChecks', removed); };
+}

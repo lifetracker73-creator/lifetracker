@@ -192,7 +192,30 @@ async function skincare(day) {
       },
     });
   });
-  box.append(top, el('div', { className: 'btn-row today-card__actions' }, buttons));
+  // SKN-3: 1-tap skin check. The chosen face is filled; tap another to change it (Undo).
+  const check = await skin.getCheck(day);
+  const faces = skin.RATINGS.map((r) => {
+    const on = check?.rating === r.value;
+    const b = button({
+      label: r.emoji,
+      variant: on ? 'primary' : 'secondary',
+      ariaLabel: `Skin today: ${r.word}`,
+      onClick: async () => {
+        if (on) return;
+        const { undo } = await skin.saveCheck(day, { rating: r.value });
+        await redraw();
+        toast({ message: `${r.emoji} Skin check saved`, actionLabel: 'Undo', onAction: async () => { await undo(); await redraw(); } });
+      },
+    });
+    b.title = r.word;
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  });
+  box.append(
+    top,
+    el('div', { className: 'btn-row today-card__actions' }, buttons),
+    el('div', { className: 'btn-row today-card__actions face-row', role: 'group', 'aria-label': 'How is your skin today?' }, faces),
+  );
   return box;
 }
 

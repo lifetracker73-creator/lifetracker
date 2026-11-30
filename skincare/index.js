@@ -1,12 +1,15 @@
 // 🧴 Skincare module screens.
 // Tabs: ☀️ Today, 🧴 Products, 📊 Insights, 📸 Photos ("#/skincare/<tab>").
 // SKN-1: 🧴 Products: add / edit / delete (Undo), mark a product finished (kept for history) or use it again.
-// SKN-2: ☀️ Today: 1-tap AM / PM done, tap a product to untick (skipped), Undo. Skin check (SKN-3), Insights (SKN-6) and Photos (SKN-7) come later; their tabs show a short note for now.
+// SKN-2: ☀️ Today: 1-tap AM / PM done, tap a product to untick (skipped), Undo. Insights (SKN-6) and Photos (SKN-7) come later; their tabs show a short note for now.
+// SKN-3: 🪞 Skin check on ☀️ Today: 1-tap face rating (Undo), tags and note; past checks can be changed or deleted (Undo).
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
 import { add, update, remove, restore, list as listAll } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
-import { SLOTS, loadDay, markSlotDone, toggleProduct } from '../core/skincare.js';
+import {
+  SLOTS, loadDay, markSlotDone, toggleProduct, RATINGS, SKIN_TAGS, ratingInfo, getCheck, saveCheck, deleteCheck,
+} from '../core/skincare.js';
 
 const TABS = [['today', '☀️ Today'], ['products', '🧴 Products'], ['insights', '📊 Insights'], ['photos', '📸 Photos']];
 
@@ -245,7 +248,188 @@ async function todayTab({ goTo }) {
     card({ title: '🌙 Evening', module: 'skincare', children: [boxes.pm] }),
   ];
   await draw();
-  return cards;
+  return [...cards, ...(await skinCheckCards())];
+}
+
+// ---------- 🪞 Skin check (SKN-3) ----------
+// Paint a toggle button as picked (filled) or not.
+function paintPressed(b, on) {
+  b.classList.toggle('btn--primary', on);
+  b.classList.toggle('btn--secondary', !on);
+  b.setAttribute('aria-pressed', String(on));
+}
+
+/** The four faces in one row. The picked one is filled. */
+function faceRow(picked, onPick) {
+  const buttons = RATINGS.map((r) => {
+    const b = button({ label: r.emoji, variant: 'secondary', ariaLabel: r.word, onClick: () => onPick(r.value) });
+    b.title = r.word;
+    paintPressed(b, r.value === picked);
+    return b;
+  });
+  return el('div', { className: 'btn-row face-row', role: 'group', 'aria-label': 'How is your skin?' }, buttons);
+}
+
+/** The tag pills (acne, dry, …). Picked ones are filled. */
+function tagRow(picked, onToggle) {
+  const buttons = SKIN_TAGS.map((t) => {
+    const b = button({ label: t.label, variant: 'secondary', onClick: () => onToggle(t.value) });
+    paintPressed(b, picked.has(t.value));
+    return b;
+  });
+  return el('div', { className: 'pill-wrap', role: 'group', 'aria-label': 'Tags (optional)' }, buttons);
+}
+
+const tagWords = (tags = []) => SKIN_TAGS.filter((t) => tags.includes(t.value)).map((t) => t.label).join(' ');
+const checkText = (c) => { const r = ratingInfo(c.rating); return r ? `${r.emoji} ${r.word}` : 'No rating'; };
+const tagList = (set) => SKIN_TAGS.map((t) => t.value).filter((t) => set.has(t));
+
+function noteTooLong(field) {
+  if (field.input.value.trim().length <= MAX_NOTE) return false;
+  field.setError(`Please keep the note under ${formatNumber(MAX_NOTE)} letters.`);
+  field.input.focus();
+  return true;
+}
+
+// Today's check (a face saves in one tap) and the list of earlier checks (tap one to change or delete it).
+async function skinCheckCards() {
+  const day = today();
+  const todayBox = el('div', { className: 'stack' });
+  const pastBox = el('div');
+  let noteDraft = null; // typed but not saved yet, kept when the card redraws
+  let past = [];
+  let editingId = null;
+  let pastOpen = false; // the folded list stays open while you work in it
+
+  async function drawToday() {
+    const check = await getCheck(day);
+    const nodes = [faceRow(check?.rating, (v) => rate(check, v))];
+    if (!check?.rating) {
+      nodes.push(el('p', { className: 'muted', text: 'One tap on a face to rate your skin today.' }));
+      todayBox.replaceChildren(...nodes);
+      return;
+    }
+    const note = input({ label: 'Note (optional)', name: 'skinNote', type: 'textarea', value: noteDraft ?? check.note ?? '' });
+    note.input.addEventListener('input', () => { noteDraft = note.input.value; note.setError(''); });
+    nodes.push(
+      el('p', { className: 'muted', text: `${checkText(check)} today · tags and a note are optional` }),
+      tagRow(new Set(check.tags || []), (t) => toggleTag(check, t)),
+      note,
+      button({ label: 'Save note', variant: 'secondary', block: true, onClick: () => saveNote(note) }),
+    );
+    todayBox.replaceChildren(...nodes);
+  }
+
+  async function rate(check, value) {
+    if (check?.rating === value) return;
+    const { undo } = await saveCheck(day, { rating: value });
+    await drawToday();
+    toast({
+      message: `${ratingInfo(value).emoji} Skin check saved`,
+      actionLabel: 'Undo',
+      onAction: async () => { await undo(); if (todayBox.isConnected) await drawToday(); },
+    });
+  }
+
+  async function toggleTag(check, tag) {
+    const tags = new Set(check.tags || []);
+    if (tags.has(tag)) tags.delete(tag); else tags.add(tag);
+    await saveCheck(day, { tags: tagList(tags) });
+    await drawToday();
+  }
+
+  async function saveNote(field) {
+    if (noteTooLong(field)) return;
+    await saveCheck(day, { note: field.input.value.trim() });
+    noteDraft = null;
+    await drawToday();
+    toast({ message: 'Note saved ✨' });
+  }
+
+  // ----- Past checks -----
+  function editRow(c) {
+    let rating = c.rating;
+    const tags = new Set(c.tags || []);
+    const faces = el('div');
+    const tagBox = el('div');
+    const paint = () => {
+      faces.replaceChildren(faceRow(rating, (v) => { rating = v; paint(); }));
+      tagBox.replaceChildren(tagRow(tags, (t) => { if (tags.has(t)) tags.delete(t); else tags.add(t); paint(); }));
+    };
+    paint();
+    const note = input({ label: 'Note (optional)', name: 'skinNote', type: 'textarea', value: c.note || '' });
+    note.input.addEventListener('input', () => note.setError(''));
+    const form = el('form', { className: 'stack', novalidate: true }, [
+      el('div', { className: 'list-item__title', text: formatDate(c.date, { weekday: true }) }),
+      faces, tagBox, note,
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingId = null; drawPast(); } }),
+        button({ label: 'Save', variant: 'primary', type: 'submit' }),
+      ]),
+      button({ label: 'Delete skin check', icon: 'trash', variant: 'danger', block: true, onClick: () => removeCheck(c) }),
+    ]);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (noteTooLong(note)) return;
+      const { undo } = await saveCheck(c.date, { rating, tags: tagList(tags), note: note.input.value.trim() });
+      editingId = null;
+      await refreshPast();
+      toast({
+        message: 'Saved ✨',
+        actionLabel: 'Undo',
+        onAction: async () => { await undo(); if (pastBox.isConnected) await refreshPast(); },
+      });
+    });
+    return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [form])]);
+  }
+
+  async function removeCheck(c) {
+    const undo = await deleteCheck(c);
+    if (editingId === c.id) editingId = null;
+    await refreshPast();
+    toast({
+      message: `Deleted the skin check for ${formatDate(c.date)}`,
+      actionLabel: 'Undo',
+      onAction: async () => { await undo(); if (pastBox.isConnected) await refreshPast(); },
+    });
+  }
+
+  function pastRow(c) {
+    if (c.id === editingId) return editRow(c);
+    const tags = tagWords(c.tags);
+    const row = listItem({
+      title: formatDate(c.date, { weekday: true }),
+      subtitle: tags ? `${checkText(c)} · ${tags}` : checkText(c),
+      onClick: () => { editingId = c.id; drawPast(); },
+      actions: [button({ icon: 'trash', variant: 'ghost', ariaLabel: `Delete the skin check for ${formatDate(c.date)}`, onClick: () => removeCheck(c) })],
+    });
+    if (c.note) row.querySelector('.list-item__main').append(el('div', { className: 'list-item__subtitle', text: `📝 ${c.note}` }));
+    return row;
+  }
+
+  function drawPast() {
+    if (!past.length) {
+      pastBox.replaceChildren(emptyState({ emoji: '🗓️', title: 'No past checks yet', text: 'Your earlier skin checks will show here.' }));
+      return;
+    }
+    const details = el('details', { className: 'settings-details', open: pastOpen || editingId !== null }, [
+      el('summary', { text: `🗓️ Show ${past.length} earlier check${past.length === 1 ? '' : 's'}` }),
+      list(past.map(pastRow)),
+    ]);
+    details.addEventListener('toggle', () => { pastOpen = details.open; });
+    pastBox.replaceChildren(details);
+  }
+
+  async function refreshPast() {
+    past = (await listAll('skinChecks')).filter((c) => c.date < day).sort((a, b) => b.date.localeCompare(a.date));
+    drawPast();
+  }
+
+  await Promise.all([drawToday(), refreshPast()]);
+  return [
+    card({ title: '🪞 How’s your skin today?', module: 'skincare', children: [todayBox] }),
+    card({ title: 'Past skin checks', module: 'skincare', children: [pastBox] }),
+  ];
 }
 
 // ---------- 📊 Insights (SKN-6 later) ----------

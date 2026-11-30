@@ -960,6 +960,8 @@ textarea.input {
 }
 .today-card__actions { margin: 0; }
 .today-card__actions .btn { flex: 1; min-width: 0; }
+/* SKN-3: the four skin-check faces (😣 😐 🙂 😍) in one row, a bit bigger than button text. */
+.face-row .btn { font-size: var(--font-size-lg); }
 
 .install-slot:empty {
   display: none;
