@@ -2212,3 +2212,32 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - The Home Skincare card is now a bit taller again (AM / PM buttons plus the face row).
 - A day you missed can't be added later (not in SPEC); past checks can only be changed or deleted.
 - Paste the new Code.gs into Google once after the next "release" (from SKN-1), or Skincare rows can't be sent.
+
+## SKN-4: 🔥 Routine streak, ⏳ expiry alerts and 🛒 Running low (1 Dec 2026)
+**Built**
+- 🧴 Skincare → ☀️ Today: new "🔥 Routine streak" card ("🔥 4-day streak", "90% of routines done in the last 30 days
+  (9 of 10)"). Streak = days in a row with every due routine done; a day with nothing scheduled doesn't break it, and an
+  unfinished today doesn't either (it counts once both are done). Before the first routine it says how to start one.
+- How past days are counted (the app doesn't remember what was due on a past day): a saved routine always counts as
+  done (skipped products included); a routine counts as due when today's products in use (only those already added by
+  that day) were scheduled for it; days before the very first routine aren't counted; today's routines not done yet
+  don't lower the %.
+- ⏳ Expiry (opened date + months it keeps): from 14 days before expiry and after it. Shown as an "⏳ Expiry" card at
+  the top of ☀️ Today ("Expires in 9 days (10 Dec 2026)", "Expires today", "Expired on 1 Jun 2026 · time for a new
+  one"), as a coloured line on the product in 🧴 Products, and as one short line on the Home Skincare card
+  ("⚠️ 1 product expired · 2 expiring soon", tap opens Skincare). Products without those details, or finished, never
+  get an alert.
+- 🛒 on every product in use (🧴 Products): one tap adds the ✅ Task "🧴 Buy <name>" (no date, normal priority, Undo).
+  If that task is still open it says "already on your tasks list ✅" with "Open tasks" instead of adding a second one.
+  Once the task is ticked done, 🛒 can add a new one.
+- Saved data: nothing new and no changes; all worked out from saved products, routines and tasks.
+- Files: changed `core/skincare.js`, `core/dates.js` (new `addMonths` helper), `skincare/index.js`, `core/home.js`,
+  `core/styles.css`, `sw.js` (CACHE_VERSION 35).
+- Checked at 360px in light and dark mode on a blank test copy with fake products and routines (wiped afterwards):
+  streak 4 → 5 after AM + PM, back to 4 with Undo, % (90% → 91%), expiry texts and colours, Home line, 🛒 adds one task
+  only ("No date" in Tasks), 44px buttons, no sideways scrolling, no errors.
+
+**Known issues**
+- Finished products drop out of past days' counting too (the app doesn't keep a history of what was in use when).
+- The Home Skincare card gets one more line when a product is expiring.
+- Paste the new Code.gs into Google once after the next "release" (from SKN-1), or Skincare rows can't be sent.

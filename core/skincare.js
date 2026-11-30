@@ -1,7 +1,7 @@
 // 🧴 Skincare routine rules (SKN-2), shared by the Skincare screen and the Home Today card.
 // Modules can't import from each other, so the rules live here, in one place.
 import { list, listByDate, add, update, remove, restore } from './storage.js';
-import { daysBetween } from './dates.js';
+import { daysBetween, addDays, addMonths, isoToKolkata, formatDate } from './dates.js';
 
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const STEP_ORDER = ['cleanser', 'toner', 'serum', 'moisturiser', 'sunscreen', 'mask', 'other'];
@@ -136,4 +136,99 @@ export async function saveCheck(ymd, changes) {
 export async function deleteCheck(check) {
   const removed = await remove('skinChecks', check.id);
   return async () => { if (removed) await restore('skinChecks', removed); };
+}
+
+// ---------- 🔥 Streak and consistency (SKN-4) ----------
+// The app doesn't remember which products were due on a past day, so: a slot with a saved routine
+// always counts as done (skips included), a slot counts as due when today's products (those already
+// added by then) were scheduled for it, and days before the very first routine aren't counted.
+const STATS_DAYS = 30;
+
+/** { streak, percent, done, due, started } for the routine up to and including `ymd`. */
+export async function routineStats(ymd) {
+  const [products, routines] = await Promise.all([list('skinProducts'), list('skinRoutines')]);
+  if (!routines.length) return { streak: 0, percent: null, done: 0, due: 0, started: false };
+  const doneSlots = new Set(routines.map((r) => `${r.date}|${r.slot}`));
+  const first = routines.reduce((m, r) => (r.date < m ? r.date : m), routines[0].date);
+  const added = new Map(products.map((p) => [p.id, p.createdAt ? isoToKolkata(p.createdAt).slice(0, 10) : '']));
+
+  function dayStatus(d) {
+    const known = products.filter((p) => added.get(p.id) <= d);
+    let due = 0;
+    let got = 0;
+    for (const slot of Object.keys(SLOTS)) {
+      const isDone = doneSlots.has(`${d}|${slot}`);
+      if (isDone || scheduledFor(known, slot, d).length) due += 1;
+      if (isDone) got += 1;
+    }
+    return { due, got };
+  }
+
+  // Streak: today counts once all of it is done; an unfinished today doesn't break it.
+  let streak = 0;
+  const t = dayStatus(ymd);
+  if (t.due && t.got === t.due) streak = 1;
+  for (let d = addDays(ymd, -1); d >= first; d = addDays(d, -1)) {
+    const s = dayStatus(d);
+    if (!s.due) continue; // nothing scheduled: doesn't break it
+    if (s.got < s.due) break;
+    streak += 1;
+  }
+
+  // Consistency: last 30 days (from the first routine). Today's slots that aren't done yet aren't counted.
+  const start = addDays(ymd, -(STATS_DAYS - 1));
+  let due = 0;
+  let done = 0;
+  for (let d = start > first ? start : first; d <= ymd; d = addDays(d, 1)) {
+    const s = dayStatus(d);
+    done += s.got;
+    due += d === ymd ? s.got : s.due;
+  }
+  return { streak, percent: due ? Math.round((done / due) * 100) : null, done, due, started: true };
+}
+
+// ---------- ⏳ Expiry (SKN-4) ----------
+const EXPIRY_WARN_DAYS = 14;
+
+/** A product's expiry date (opened date + months it keeps), or null when either is missing. */
+export function expiryDate(p) {
+  return p.openedDate && p.shelfMonths ? addMonths(p.openedDate, Number(p.shelfMonths)) : null;
+}
+
+/** For a product in use: { date, daysLeft, expired, text } from 14 days before expiry onwards, else null. */
+export function expiryAlert(p, ymd) {
+  if (p.active === false) return null;
+  const date = expiryDate(p);
+  if (!date) return null;
+  const daysLeft = daysBetween(ymd, date);
+  if (daysLeft > EXPIRY_WARN_DAYS) return null;
+  const emoji = daysLeft < 0 ? '⚠️' : '⏳';
+  let when;
+  if (daysLeft < 0) when = `expired on ${formatDate(date)}`;
+  else if (daysLeft === 0) when = 'expires today';
+  else when = `expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'} (${formatDate(date)})`;
+  return { date, daysLeft, expired: daysLeft < 0, emoji, when, text: `${emoji} ${p.name} ${when}` };
+}
+
+/** Products in use that need an expiry alert, soonest first: [{ product, alert }]. */
+export function expiryAlerts(products, ymd) {
+  return products
+    .map((product) => ({ product, alert: expiryAlert(product, ymd) }))
+    .filter((x) => x.alert)
+    .sort((a, b) => a.alert.daysLeft - b.alert.daysLeft);
+}
+
+// ---------- 🛒 Running low (SKN-4) ----------
+/**
+ * Makes the ✅ Task "🧴 Buy <name>" (no date, normal priority), unless that task is already open.
+ * Gives back { task, existing } and, for a new task, undo().
+ */
+export async function addRunningLow(p) {
+  const title = `🧴 Buy ${p.name}`;
+  const open = (await list('tasks')).find((t) => !t.done && t.title === title);
+  if (open) return { task: open, existing: true };
+  const task = await add('tasks', {
+    title, notes: '', dueDate: null, dueTime: null, priority: 'normal', repeat: 'none', reminderAt: null, done: false, doneAt: null,
+  });
+  return { task, existing: false, undo: () => remove('tasks', task.id) };
 }

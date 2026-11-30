@@ -56,6 +56,16 @@ export function addDays(ymd, days) {
   return fromDayNumber(toDayNumber(ymd) + days);
 }
 
+/** SKN-4: add whole months: addMonths('2026-01-31', 1) -> '2026-02-28' (the day is kept, or the month's last day). */
+export function addMonths(ymd, months) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  return `${ny}-${pad(nm)}-${pad(Math.min(d, last))}`;
+}
+
 /** Whole days from `from` to `to`: daysBetween('2026-11-20', '2026-11-23') -> 3. */
 export function daysBetween(from, to) {
   return toDayNumber(to) - toDayNumber(from);

@@ -3,12 +3,14 @@
 // SKN-1: 🧴 Products: add / edit / delete (Undo), mark a product finished (kept for history) or use it again.
 // SKN-2: ☀️ Today: 1-tap AM / PM done, tap a product to untick (skipped), Undo. Insights (SKN-6) and Photos (SKN-7) come later; their tabs show a short note for now.
 // SKN-3: 🪞 Skin check on ☀️ Today: 1-tap face rating (Undo), tags and note; past checks can be changed or deleted (Undo).
+// SKN-4: 🔥 streak and consistency % and ⏳ expiry alerts on ☀️ Today; 🛒 Running low → ✅ Task on each product.
 import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
 import { add, update, remove, restore, list as listAll } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
 import {
   SLOTS, loadDay, markSlotDone, toggleProduct, RATINGS, SKIN_TAGS, ratingInfo, getCheck, saveCheck, deleteCheck,
+  routineStats, expiryAlert, expiryAlerts, addRunningLow,
 } from '../core/skincare.js';
 
 const TABS = [['today', '☀️ Today'], ['products', '🧴 Products'], ['insights', '📊 Insights'], ['photos', '📸 Photos']];
@@ -192,9 +194,33 @@ export async function render(root, { path = [] } = {}) {
 async function todayTab({ goTo }) {
   const boxes = { am: el('div'), pm: el('div') };
   const day = today();
+  const statsBox = el('div');
+  const expiryBox = el('div');
+
+  // SKN-4: 🔥 streak and consistency, and ⏳ expiry warnings (redrawn with the routine cards).
+  async function drawTop(products) {
+    const stats = await routineStats(day);
+    statsBox.replaceChildren(stats.started
+      ? el('div', { className: 'stack skin-stats' }, [
+        el('p', { className: 'skin-streak', text: stats.streak ? `🔥 ${stats.streak}-day streak` : '🌱 Finish today’s routine to start a streak' }),
+        el('p', { className: 'muted', text: stats.percent === null ? 'Consistency shows once a routine is due.' : `${stats.percent}% of routines done in the last 30 days (${stats.done} of ${stats.due})` }),
+      ])
+      : el('p', { className: 'muted', text: '🌱 Tap “AM done” or “PM done” to start a streak.' }));
+    const alerts = expiryAlerts(products, day);
+    expiryBox.replaceChildren(...(alerts.length
+      ? [list(alerts.map(({ product, alert }) => listItem({
+        title: `${alert.emoji} ${product.name}`,
+        subtitle: `${alert.when[0].toUpperCase()}${alert.when.slice(1)}${alert.expired ? ' · time for a new one' : ''}`,
+        onClick: () => goTo('products'),
+      })))]
+      : []));
+    show(topCards[1], alerts.length > 0);
+  }
 
   async function draw() {
     const data = await loadDay(day);
+    await drawTop(data.products);
+    show(topCards[0], data.products.some((p) => p.active !== false));
     if (!data.products.some((p) => p.active !== false)) {
       boxes.am.replaceChildren(emptyState({
         emoji: '🧴', title: 'No products yet', text: 'Add the products you use and they’ll show up here.',
@@ -247,8 +273,12 @@ async function todayTab({ goTo }) {
     card({ title: '☀️ Morning', module: 'skincare', children: [boxes.am] }),
     card({ title: '🌙 Evening', module: 'skincare', children: [boxes.pm] }),
   ];
+  const topCards = [
+    card({ title: '🔥 Routine streak', module: 'skincare', children: [statsBox] }),
+    card({ title: '⏳ Expiry', module: 'skincare', children: [expiryBox] }),
+  ];
   await draw();
-  return [...cards, ...(await skinCheckCards())];
+  return [topCards[1], topCards[0], ...cards, ...(await skinCheckCards())];
 }
 
 // ---------- 🪞 Skin check (SKN-3) ----------
@@ -536,14 +566,30 @@ async function productsTab() {
     });
   }
 
+  // SKN-4: 🛒 one tap makes the ✅ Task "🧴 Buy <name>" (Undo), or says it's already on the list.
+  async function runningLow(p) {
+    const { task, existing, undo } = await addRunningLow(p);
+    if (existing) {
+      toast({ message: `“${task.title}” is already on your tasks list ✅`, actionLabel: 'Open tasks', onAction: () => { location.hash = '#/tasks'; } });
+      return;
+    }
+    toast({ message: `Added “${task.title}” to ✅ Tasks`, actionLabel: 'Undo', onAction: () => undo() });
+  }
+
   function productRow(p) {
     if (p.id === editingId && !editShown) { editShown = true; return editRow(p); }
+    const actions = [button({ icon: 'trash', variant: 'ghost', ariaLabel: `Delete ${p.name}`, onClick: () => deleteProduct(p) })];
+    if (p.active !== false) {
+      actions.unshift(button({ label: '🛒', variant: 'ghost', ariaLabel: `Running low on ${p.name}: add to tasks`, onClick: () => runningLow(p) }));
+    }
     const row = listItem({
       title: p.name,
       subtitle: productSubtitle(p),
       onClick: () => { editingId = p.id; draw(); },
-      actions: [button({ icon: 'trash', variant: 'ghost', ariaLabel: `Delete ${p.name}`, onClick: () => deleteProduct(p) })],
+      actions,
     });
+    const alert = expiryAlert(p, today());
+    if (alert) row.querySelector('.list-item__main').append(el('div', { className: 'list-item__subtitle skin-warn', text: `${alert.emoji} ${alert.when[0].toUpperCase()}${alert.when.slice(1)}` }));
     if (p.note) row.querySelector('.list-item__main').append(el('div', { className: 'list-item__subtitle', text: `📝 ${p.note}` }));
     return row;
   }

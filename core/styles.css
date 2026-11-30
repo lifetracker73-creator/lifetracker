@@ -962,6 +962,11 @@ textarea.input {
 .today-card__actions .btn { flex: 1; min-width: 0; }
 /* SKN-3: the four skin-check faces (😣 😐 🙂 😍) in one row, a bit bigger than button text. */
 .face-row .btn { font-size: var(--font-size-lg); }
+/* SKN-4: ⏳ expiry warnings (Skincare products and the Home card) and the 🔥 streak line. */
+.skin-warn { color: var(--color-warning); font-weight: var(--font-weight-bold); }
+.today-card__warn { display: flex; align-items: center; min-height: 44px; text-decoration: none; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.skin-streak { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
+.skin-stats p { margin: 0; }
 
 .install-slot:empty {
   display: none;

@@ -211,8 +211,16 @@ async function skincare(day) {
     b.setAttribute('aria-pressed', String(on));
     return b;
   });
+  // SKN-4: ⏳ one short expiry line when a product is due to expire (14 days) or has expired.
+  const alerts = skin.expiryAlerts(data.products, day);
+  const expired = alerts.filter((a) => a.alert.expired).length;
+  let warn = '';
+  if (alerts.length === 1) warn = alerts[0].alert.text;
+  else if (expired) warn = `⚠️ ${expired} product${expired === 1 ? '' : 's'} expired${alerts.length > expired ? ` · ${alerts.length - expired} expiring soon` : ''}`;
+  else if (alerts.length) warn = `⏳ ${alerts.length} products expire soon`;
   box.append(
     top,
+    ...(warn ? [el('a', { className: 'skin-warn today-card__warn', href: '#/skincare', text: warn })] : []),
     el('div', { className: 'btn-row today-card__actions' }, buttons),
     el('div', { className: 'btn-row today-card__actions face-row', role: 'group', 'aria-label': 'How is your skin today?' }, faces),
   );
