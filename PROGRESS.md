@@ -2113,3 +2113,24 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Entries deleted while a section is OFF stay in the Sheet after switching it back ON (the app can't know about them).
   Delete those rows (or the tab) in Google Sheets if needed.
 - The Excel export doesn't follow these switches yet (that's PRIV-2).
+
+## PRIV-2: 📊 Privacy: Excel export switch per section, skin photos kept out (1 Dec 2026)
+**Built**
+- Settings → 🔒 Privacy: each section row now has two switches, "☁️ On/Off" (Google Sheet, from PRIV-1) and
+  "📊 On/Off" (Excel export). All start ON, so the Excel file is the same as before until I switch one off.
+  Period tracker will start OFF when it's built. The ☁️ switch now says "☁️ Off" instead of "🚫 Off" so the two
+  switches are easy to tell apart.
+- 💾 Backup → "📊 Export to Excel" leaves out sections that are OFF (no tab for them) and says which were left out.
+  If every section is OFF it says so instead of making an empty file.
+- The full JSON backup still has every section's entries.
+- 📸 Skin photos (ready for Skincare): a photo saved as a skin photo is never in the JSON backup. Excel never has
+  photos, and skin photos are never sent to Google. Restoring a backup keeps the skin photos already on the phone.
+- Saved data: the `privacy` settings row gets `excelOff` (list of section names) next to `sheetOff`; saved files can
+  carry `skinPhoto: true`. No entries changed, no migration needed. Files: `core/sync.js`, `core/backup.js`,
+  `core/settings.js`, `core/storage.js`. No new files.
+- Checked at 360px in light and dark mode on a blank test copy with fake entries (wiped afterwards): OFF sections
+  missing from Excel, ON sections still there, backup keeps every section, a test skin photo left out of the backup
+  and kept after a restore, switches 44px, no sideways scrolling, no errors.
+
+**Known issues**
+- Skin photos exist only on the phone. If the phone is lost, they're gone (by design: no copy anywhere else).

@@ -1,8 +1,8 @@
 // 💾 Backup (CORE-7): download everything to one file, restore it (after a preview), and "Export to Excel".
 // The Google Sync link and secret key are never put in a backup or an export.
-import { card, button, el, toast } from './ui.js';
+import { card, button, el, toast, modules } from './ui.js';
 import { exportAll, checkBackup, importAll, listArchived, list } from './storage.js';
-import { readableTabs } from './sync.js';
+import { readableTabs, excelOffSections } from './sync.js';
 import { makeXlsx, saveFile } from './xlsx.js';
 import { today, isoToKolkata, formatDateTime, toIndianDate } from './dates.js';
 import { formatNumber } from './format.js';
@@ -143,10 +143,17 @@ export function backupCard() {
     onClick: async () => {
       busy(excelButton, true, 'Making Excel file…');
       try {
+        // PRIV-2: sections switched off in Settings → 🔒 Privacy are left out.
         const tabs = await readableTabs();
+        const leftOut = (await excelOffSections()).map((key) => modules[key]?.label || key);
+        const skipped = leftOut.length ? ` Left out (📊 switched off in Privacy): ${leftOut.join(', ')}.` : '';
+        if (!tabs.length) {
+          message.textContent = 'Every section is switched off for Excel in Settings → 🔒 Privacy, so there\'s nothing to export.';
+          return;
+        }
         const name = `lifetracker-all-data-${today()}.xlsx`;
         saveFile(makeXlsx(tabs.map(excelSheet)), name);
-        message.textContent = `Saved ${name} to your Downloads: one tab per module. Photos and PDFs aren't in it (only their Google Drive links).`;
+        message.textContent = `Saved ${name} to your Downloads: one tab per module. Photos and PDFs aren't in it (only their Google Drive links).${skipped}`;
       } catch (err) {
         console.error(err);
         message.textContent = 'Sorry, the Excel file couldn\'t be made. Please try again.';

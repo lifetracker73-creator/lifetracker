@@ -7,6 +7,7 @@ import { formatKg } from './format.js';
 import { getMenu, saveMenu, resetMenu, BAR_SIZE } from './menu.js';
 import {
   getConfig, connect, syncEverything, onStatus, SECTIONS, sheetOffSections, setSectionSheet, uploadSection,
+  excelOffSections, setSectionExcel,
 } from './sync.js';
 import { notificationState, askPermission, notify } from './notify.js';
 import { MODES, THEMES, FONTS, SIZES, ON_OFF, getAppearance, setAppearance, isSerious } from './appearance.js';
@@ -221,8 +222,10 @@ async function menuCard() {
 }
 
 // 🔒 Privacy (PRIV-1): one Google Sheet switch per section. OFF = nothing of it is sent to Google.
+// PRIV-2: a second switch per section for "Export to Excel". OFF = left out of the Excel file.
 async function privacyCard(connected) {
   let off = new Set(await sheetOffSections());
+  let excelOff = new Set(await excelOffSections());
   const rows = el('ul', { className: 'menu-list' });
   const ask = el('div', { className: 'settings-note stack', hidden: true, role: 'status' });
 
@@ -257,6 +260,16 @@ async function privacyCard(connected) {
     ask.hidden = false;
   }
 
+  async function flipExcel(key) {
+    const on = excelOff.has(key); // it was OFF, so it turns ON
+    const name = `${modules[key].emoji} ${modules[key].label}`;
+    await setSectionExcel(key, on);
+    excelOff = new Set(await excelOffSections());
+    draw();
+    rows.querySelector(`[data-excel="${key}"]`)?.focus();
+    toast({ message: on ? `${name} will be in Excel exports again` : `${name} is left out of Excel exports now` });
+  }
+
   function draw() {
     rows.replaceChildren(...Object.keys(SECTIONS).filter((key) => modules[key]).map((key) => {
       const on = !off.has(key);
@@ -267,14 +280,24 @@ async function privacyCard(connected) {
         'aria-pressed': String(on),
         'aria-label': `Send ${name} to Google Sheet: ${on ? 'on' : 'off'}. Tap to turn ${on ? 'off' : 'on'}.`,
         onClick: () => flip(key),
-      }, [el('span', { text: on ? '☁️ On' : '🚫 Off' })]);
+      }, [el('span', { text: on ? '☁️ On' : '☁️ Off' })]);
       toggle.dataset.key = key;
-      return el('li', { className: `menu-row mod-${key}${on ? ' is-on' : ''}` }, [
+      const xOn = !excelOff.has(key);
+      const excel = el('button', {
+        type: 'button',
+        className: `btn ${xOn ? 'btn--primary' : 'btn--secondary'} menu-place`,
+        'aria-pressed': String(xOn),
+        'aria-label': `Put ${name} in Excel export: ${xOn ? 'on' : 'off'}. Tap to turn ${xOn ? 'off' : 'on'}.`,
+        onClick: () => flipExcel(key),
+      }, [el('span', { text: xOn ? '📊 On' : '📊 Off' })]);
+      excel.dataset.excel = key;
+      return el('li', { className: `menu-row mod-${key}${on || xOn ? ' is-on' : ''}` }, [
         el('span', { className: 'menu-row__name' }, [
           el('span', { 'aria-hidden': 'true', text: modules[key].emoji }),
           el('span', { text: name }),
         ]),
         toggle,
+        excel,
       ]);
     }));
   }
@@ -283,8 +306,9 @@ async function privacyCard(connected) {
   return card({
     title: '🔒 Privacy',
     children: [
-      el('p', { className: 'field__label', text: '☁️ Send to Google Sheet' }),
-      el('p', { className: 'muted', text: 'Choose which sections are copied to your Google Sheet. Off = it stays only on this phone (and in your own backups). Switching off doesn\'t remove rows already in the Sheet.' }),
+      el('p', { className: 'field__label', text: '☁️ Google Sheet · 📊 Excel export' }),
+      el('p', { className: 'muted', text: '☁️ Off = that section isn\'t copied to your Google Sheet; it stays only on this phone (and in your own backups). Switching off doesn\'t remove rows already in the Sheet.' }),
+      el('p', { className: 'muted', text: '📊 Off = that section is left out of "Export to Excel". Your full backup still has everything.' }),
       rows,
       ask,
     ],

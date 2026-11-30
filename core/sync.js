@@ -232,11 +232,14 @@ async function loadNames() {
 /**
  * CORE-7 "Export to Excel": every record as the same readable rows the Sheet gets, grouped by tab.
  * Returns [{ tab, rows: [[ [column, value], ... ], ...] }] in the Sheet's tab order. Empty tabs are kept.
+ * PRIV-2: drawers of sections whose 📊 Excel switch is OFF are left out (their tab isn't made at all).
  */
 export async function readableTabs() {
   const names = await loadNames();
+  const skip = new Set((await excelOffSections()).flatMap((key) => SECTIONS[key]));
   const tabs = new Map();
   for (const [store, [tab]] of Object.entries(TABS)) {
+    if (skip.has(store)) continue;
     if (!tabs.has(tab)) tabs.set(tab, []);
     for (const record of await list(store)) tabs.get(tab).push(toRow(store, record, names));
   }
@@ -292,6 +295,25 @@ export async function setSectionSheet(key, on) {
   let count = 0;
   for (const store of SECTIONS[key]) count += (await list(store)).length;
   return count;
+}
+
+// ---------- 📊 privacy: which sections go into "Export to Excel" (PRIV-2) ----------
+
+// Sections whose Excel switch starts OFF (none yet; the Period tracker will be the first).
+const EXCEL_OFF_DEFAULT = [];
+
+/** Sections left out of "Export to Excel", e.g. ['medical']. Saved in the "privacy" settings row. */
+export async function excelOffSections() {
+  const { excelOff } = await getSettings('privacy', { excelOff: EXCEL_OFF_DEFAULT });
+  return excelOff.filter((key) => SECTIONS[key]);
+}
+
+/** Switch one section's Excel export on or off. Nothing is sent anywhere; the full backup is unchanged. */
+export async function setSectionExcel(key, on) {
+  if (!SECTIONS[key]) throw new Error(`Unknown section "${key}"`);
+  const off = new Set(await excelOffSections());
+  if (on) off.delete(key); else off.add(key);
+  await saveSettings('privacy', { excelOff: [...off] });
 }
 
 /** Upload every saved entry of one section (after switching it back ON). No duplicates. */

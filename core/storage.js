@@ -429,9 +429,13 @@ export async function listByDateRange(storeName, from, to) {
 
 // ---------- files (MED-3) ----------
 
-/** Save a file. `data` is an ArrayBuffer. Returns the saved row (with id). */
-export async function saveFile({ name, type, data }) {
+/**
+ * Save a file. `data` is an ArrayBuffer. Returns the saved row (with id).
+ * PRIV-2: `skinPhoto: true` marks a 📸 skin photo: never synced, never in Excel, never in the JSON backup.
+ */
+export async function saveFile({ name, type, data, skinPhoto = false }) {
   const row = { id: uuid(), name, type, size: data.byteLength, data, url: '', failed: false, createdAt: nowIso() };
+  if (skinPhoto) row.skinPhoto = true;
   const db = await openDb();
   const tx = db.transaction(FILES, 'readwrite');
   tx.objectStore(FILES).add(row);
@@ -511,6 +515,7 @@ export async function exportAll() {
   for (const name of names) stores[name] = await done(tx.objectStore(name).getAll());
   const settings = (await done(tx.objectStore(SETTINGS).getAll())).filter((row) => row.module !== 'sync');
   const files = (await done(tx.objectStore(FILES).getAll()))
+    .filter((f) => !f.skinPhoto) // PRIV-2: 📸 skin photos are never in a backup
     .map(({ data, ...rest }) => ({ ...rest, data: data ? bufferToBase64(data) : '' }));
   return { kind: BACKUP_KIND, dbVersion: DB_VERSION, exportedAt: nowIso(), stores, settings, files };
 }
@@ -549,7 +554,8 @@ export function checkBackup(backup) {
 export async function importAll(backup) {
   checkBackup(backup);
   // Turn files back into binary data before the transaction starts (it must not wait on other work).
-  const files = (backup.files ?? []).map((f) => ({ ...f, data: f.data ? base64ToBuffer(f.data) : null }));
+  const files = (backup.files ?? []).filter((f) => !f.skinPhoto)
+    .map((f) => ({ ...f, data: f.data ? base64ToBuffer(f.data) : null }));
   const db = await openDb();
   const names = Object.keys(STORES);
   const tx = db.transaction([...names, ...ARCHIVED, SETTINGS, FILES, OUTBOX], 'readwrite');
@@ -588,8 +594,11 @@ export async function importAll(backup) {
   for (const row of backup.settings ?? []) if (row.module !== 'sync') settingsStore.put(row);
   if (sync) settingsStore.put(sync);
   const filesStore = tx.objectStore(FILES);
+  // PRIV-2: 📸 skin photos aren't in backups, so the ones already on this phone are kept.
+  const skinPhotos = (await done(filesStore.getAll())).filter((f) => f.skinPhoto);
   filesStore.clear();
   for (const f of files) filesStore.put(f);
+  for (const f of skinPhotos) filesStore.put(f);
   await txDone(tx);
   outboxChanged();
 }
