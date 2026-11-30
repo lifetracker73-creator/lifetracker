@@ -36,7 +36,12 @@ export const STORES = {
   findoutProfile:  { dateField: null },   // FO-1: ⏳ Find Out profile (one record: Part A + Part B)
   findoutExpenses: { dateField: null },   // FO-1: ⏳ recurring expenses (Part B)
   findoutScreen:   { dateField: 'date' }, // FO-1: ⏳ screen time updates (Part C)
+  skinProducts:    { dateField: null },   // SKN-1: 🧴 skincare products
+  skinRoutines:    { dateField: 'date' }, // SKN-1: 🧴 AM / PM routine done (one per date + slot)
+  skinChecks:      { dateField: 'date' }, // SKN-1: 🧴 skin check (one per date)
 };
+// SKN-1: the 📸 skin photos drawer (`skinPhotos`) is made by migration 10 but is on purpose NOT in STORES,
+// so nothing in it can ever go into the outbox, the Sheet, Excel or a backup. SKN-7 decides how it's used.
 
 // FO-0 (27 Nov 2026): 🔄 Refills was removed. Its two drawers stay on the phone untouched (nothing is
 // destroyed), but they are no longer synced or shown. They are read only for the "📦 Refills archive"
@@ -66,7 +71,7 @@ const migrations = [
     const v1 = { ...STORES, markers: { dateField: null }, reports: { dateField: 'date' } };
     // Drawers added by later versions are made by their own step below (on a new phone too).
     for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines',
-      'findoutProfile', 'findoutExpenses', 'findoutScreen']) {
+      'findoutProfile', 'findoutExpenses', 'findoutScreen', 'skinProducts', 'skinRoutines', 'skinChecks']) {
       delete v1[later];
     }
     for (const [name, { dateField }] of Object.entries(v1)) {
@@ -146,6 +151,14 @@ const migrations = [
     db.createObjectStore('findoutProfile', { keyPath: 'id' });
     db.createObjectStore('findoutExpenses', { keyPath: 'id' });
     db.createObjectStore('findoutScreen', { keyPath: 'id' }).createIndex('date', 'date');
+  },
+  // Version 10 (SKN-1, 1 Dec 2026): add drawers for 🧴 Skincare (products, routines done, skin checks,
+  // and the phone-only skin photos). Existing data is not touched.
+  (db) => {
+    db.createObjectStore('skinProducts', { keyPath: 'id' });
+    db.createObjectStore('skinRoutines', { keyPath: 'id' }).createIndex('date', 'date');
+    db.createObjectStore('skinChecks', { keyPath: 'id' }).createIndex('date', 'date');
+    db.createObjectStore('skinPhotos', { keyPath: 'id' }).createIndex('date', 'date');
   },
 ];
 

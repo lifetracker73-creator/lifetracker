@@ -80,6 +80,7 @@
   --accent-medical: #ffc9c9;  /* rose */
   --accent-gym: #ffb9a3;      /* soft coral */
   --accent-findout: #b5e6df;  /* soft teal */
+  --accent-skincare: #ecdcc8; /* soft latte / cream */
 
   /* 🍄 Buddy (REFINE-2): same soft pastels in light and dark mode */
   --buddy-body: #fff3e2;         /* cream */
@@ -201,6 +202,7 @@
     --accent-medical: #e6b5b5;
     --accent-gym: #e6a793;
     --accent-findout: #a0cfc8;
+    --accent-skincare: #d6c6b2;
     --color-primary: #bcaae6;
 }
 :root[data-theme="ocean"][data-mode="dark"] {
@@ -277,6 +279,7 @@
   --accent-medical: #c3c9d1;
   --accent-gym: #c3c9d1;
   --accent-findout: #c3c9d1;
+  --accent-skincare: #c3c9d1;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
@@ -327,6 +330,7 @@
 .mod-medical { --accent: var(--accent-medical); }
 .mod-gym { --accent: var(--accent-gym); }
 .mod-findout { --accent: var(--accent-findout); }
+.mod-skincare { --accent: var(--accent-skincare); }
 
 /* Base */
 *,

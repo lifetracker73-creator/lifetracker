@@ -41,7 +41,18 @@ const TABS = {
   findoutProfile: ['Find Out - Profile'],            // FO-1
   findoutExpenses: ['Find Out - Expenses'],          // FO-1
   findoutScreen: ['Find Out - Screen time'],         // FO-1
+  skinProducts: ['Skincare', 'Product'],             // SKN-1
+  skinRoutines: ['Skincare', 'Routine'],             // SKN-1 (filled from SKN-2)
+  skinChecks: ['Skincare', 'Skin check'],            // SKN-1 (filled from SKN-3)
 };
+
+// SKN-1: 🧴 Skincare words for the Sheet and Excel.
+const SKIN_STEPS = [
+  ['cleanser', 'Cleanser'], ['toner', 'Toner'], ['serum', 'Serum'], ['moisturiser', 'Moisturiser'],
+  ['sunscreen', 'Sunscreen'], ['mask', 'Mask'], ['other', 'Other'],
+];
+const SKIN_WHEN = [['am', 'Morning'], ['pm', 'Evening'], ['both', 'Morning + evening']];
+const SKIN_DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
 
 // Fields that point at another entry: shown in the Sheet by that entry's name.
 const LINKS = {
@@ -51,6 +62,8 @@ const LINKS = {
   groupId: 'splitGroups', paidBy: 'splitPeople', paidTo: 'splitPeople', member: 'splitPeople',
   // Gym log (GYM-2): the exercise by name, the session as "date + type".
   exerciseId: 'gymExercises', sessionId: 'gymSessionNames',
+  // Skincare (SKN-1): products ticked or skipped in a routine, by name.
+  productIds: 'skinProducts', skippedIds: 'skinProducts',
 };
 
 // Gym log fields that need their own column name (and list of names) on its tab, e.g. its
@@ -71,7 +84,22 @@ const STORE_FIELDS = {
   },
   findoutScreen: { totalMin: null, apps: null },
   expenses: { findoutExpenseId: null, source: null }, // FO-6: the note already says "⏳ <name>"
+  // 🧴 Skincare (SKN-1). The days get their own column in toRow().
+  skinProducts: {
+    name: ['Product'], step: ['Step', 'skinSteps'], when: ['When', 'skinWhen'], days: null,
+    openedDate: ['Opened on'], shelfMonths: ['Keeps (months after opening)'], startedDate: ['Started on'],
+    active: ['In use'],
+  },
+  skinRoutines: { slot: ['Morning / evening', 'skinWhen'], productIds: ['Products done'], skippedIds: ['Products skipped'] },
 };
+
+// SKN-1: a product's days as "Every day" or "Mon, Wed, Fri".
+function skinColumns(storeName, record) {
+  if (storeName !== 'skinProducts') return [];
+  const days = Array.isArray(record.days) ? record.days : [];
+  const text = days.length === 7 ? 'Every day' : SKIN_DAYS.filter(([k]) => days.includes(k)).map(([, w]) => w).join(', ');
+  return [['Days', text]];
+}
 
 // FO-1: Find Out values that need their own columns.
 const HOUR_COLUMNS = [['sleep', 'Sleep'], ['ready', 'Getting ready'], ['travel', 'Travel'], ['chores', 'Chores'],
@@ -191,7 +219,7 @@ function toRow(storeName, record, names) {
     }
     row.push([label(field), cellValue(field, value, names)]);
   }
-  row.push(...findoutColumns(storeName, record));
+  row.push(...findoutColumns(storeName, record), ...skinColumns(storeName, record));
   row.push(['ID', record.id], ['Created', cellValue('createdAt', record.createdAt, names)],
     ['Updated', cellValue('updatedAt', record.updatedAt, names)]);
   return row;
@@ -226,6 +254,9 @@ async function loadNames() {
   names.gymTypes = new Map(gymTypes.map((x) => [x.id, x.name]));
   names.gymSessionNames = new Map((await list('gymSessions'))
     .map((s) => [s.id, `${toIndianDate(s.date)} ${names.gymTypes.get(s.typeId) || ''}`.trim()]));
+  // 🧴 Skincare words (SKN-1).
+  names.skinSteps = new Map(SKIN_STEPS);
+  names.skinWhen = new Map(SKIN_WHEN);
   return names;
 }
 
@@ -261,6 +292,7 @@ export const SECTIONS = {
   medical: ['visits'],
   gym: ['gymSessions', 'gymSets', 'gymExercises', 'gymRoutines'],
   findout: ['findoutProfile', 'findoutExpenses', 'findoutScreen'],
+  skincare: ['skinProducts', 'skinRoutines', 'skinChecks'], // SKN-1 (📸 skin photos are never synced)
 };
 
 // Sections whose Google Sheet switch starts OFF (none yet; the Period tracker will be the first).

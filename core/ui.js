@@ -31,6 +31,7 @@ export const modules = {
   medical: { emoji: '🩺', label: 'Medical log' },
   gym: { emoji: '🏋️', label: 'Gym log' },
   findout: { emoji: '⏳', label: 'Find Out' },
+  skincare: { emoji: '🧴', label: 'Skincare' },
 };
 
 /**

@@ -11,7 +11,9 @@
 
 const TABS = ['Water', 'Sleep', 'Weight', 'Food', 'Expenses', 'Tasks', 'Reading', 'Medical log', 'Gym log',
   'Find Out - Profile', 'Find Out - Expenses', 'Find Out - Screen time']; // FO-1: ⏳ Find Out
-const ALLOWED_TABS = TABS.concat(['Other']);
+// SKN-1: tabs made only when their first row arrives (not added to a new year file before that).
+const ON_DEMAND_TABS = ['Skincare'];
+const ALLOWED_TABS = TABS.concat(ON_DEMAND_TABS, ['Other']);
 // FO-0 (27 Nov 2026): Refills was removed from the app. Its old tab is renamed, kept (never deleted)
 // and never written to again.
 const OLD_REFILLS_TAB = 'Refills';

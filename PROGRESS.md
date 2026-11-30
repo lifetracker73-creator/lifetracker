@@ -2134,3 +2134,33 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 
 **Known issues**
 - Skin photos exist only on the phone. If the phone is lost, they're gone (by design: no copy anywhere else).
+
+## SKN-1: 🧴 Skincare screen and Products (1 Dec 2026)
+**Built**
+- New 🧴 Skincare section with its own soft latte/cream colour (light, dark and Serious themes) and four tabs:
+  ☀️ Today, 🧴 Products, 📊 Insights, 📸 Photos. Today, Insights and Photos show a friendly "coming soon" note for now
+  (SKN-2/3, SKN-6, SKN-7).
+- In the Customise menu / More list, on Home as a tile ("2 products in use"), in Quick add, and in
+  Settings → 🔒 Privacy (☁️ and 📊 both start ON). The buddy says "… is glowing with you 🧴".
+- 🧴 Products: add a product (name, step, AM / PM / Both, every day or only some days, opened date and months it
+  keeps, note; the last three optional). Morning and evening lists in routine order (cleanser → toner → serum →
+  moisturiser → sunscreen → mask → other); a "Both" product shows in both. Tap a product to edit it, "✓ Mark as
+  finished" (kept in a folded "Finished products" list, "🧴 Use it again" brings it back) or delete it. Delete and
+  finish both have Undo.
+- Google Sheet: new "Skincare" tab (Type = Product / Routine / Skin check) with readable words (Step, When, Days,
+  Opened on, Keeps (months after opening), In use). The tab is made only when the first Skincare row arrives.
+  Excel export: "Skincare" sheet in the latte colour. Restore preview lists Skincare products, routines and checks.
+- Saved data: storage upgrade (version 10) adds four new drawers: `skinProducts`, `skinRoutines`, `skinChecks` and
+  `skinPhotos`. Existing data is not touched (checked by upgrading a test copy made with the old version).
+  `skinPhotos` is kept out of syncing, Excel and backups on purpose. New product fields as in SPEC; `startedDate`
+  stays empty until SKN-2 fills it on the first routine.
+- Files: new `skincare/index.js`; changed `core/ui.js`, `core/styles.css`, `core/storage.js`, `core/sync.js`,
+  `core/home.js`, `core/buddy.js`, `core/backup.js`, `core/xlsx.js`, `google-apps-script/Code.gs`, `sw.js`
+  (CACHE_VERSION 32), `.gitignore` (allows the `skincare/` folder).
+- Checked at 360px in light and dark mode on a blank test copy with fake products (wiped afterwards): add / edit /
+  finish / use again / delete with Undo, form checks, Sheet and Excel rows, Home tile, Privacy row, 44px buttons,
+  no sideways scrolling, no errors.
+
+**Known issues**
+- Paste the new Code.gs into Google once after the next "release", or Skincare rows can't be sent to the Sheet.
+- No Home Today card for Skincare yet (comes with the AM / PM buttons in SKN-2).

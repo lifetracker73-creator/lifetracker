@@ -31,6 +31,7 @@ export const PALETTE = {
   medical: 'FFFFC9C9',
   gym: 'FFFFB9A3',
   findout: 'FFB5E6DF',
+  skincare: 'FFECDCC8',
 };
 
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

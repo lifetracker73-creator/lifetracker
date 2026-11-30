@@ -399,6 +399,11 @@ const TILE_STATS = {
     if (s.screenMin != null) return `${formatNumber(s.screenMin / 60, 1)} h screens a day`;
     return s.workDays != null ? `${formatNumber(s.workDays, 1)} work days of costs` : '';
   },
+  // SKN-1: 🧴 products in use (finished ones don't count).
+  async skincare() {
+    const n = (await list('skinProducts')).filter((p) => p.active !== false).length;
+    return n ? `${n} product${n === 1 ? '' : 's'} in use` : '';
+  },
 };
 
 /** Adds a live number under each module name on the home tiles. */
@@ -421,6 +426,7 @@ export function quickAdd(order) {
   const ADD_LABEL = {
     water: 'water', sleep: 'sleep', weight: 'weight', food: 'food',
     money: 'expense', tasks: 'task', reading: 'book', medical: 'visit', gym: 'workout', findout: 'Find Out numbers',
+    skincare: 'skincare product',
   };
   const sheet = el('dialog', { className: 'sheet', 'aria-labelledby': 'quick-add-title' });
   const close = () => sheet.close();
