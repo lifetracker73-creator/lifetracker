@@ -2842,3 +2842,12 @@ error, Home note / rings / aura buttons, Me without bias toasts and order of spa
 - Checked: a fresh install opens (welcome shows, version 12, no errors); a copy of a v31-style database with fake
   entries upgrades to version 12 with every entry kept and both privacy changes in place.
 - Files: `core/storage.js`.
+
+## Two changes (1 Dec 2026)
+- a) Title bar on phones: "Lifetracker" now shows in full. On screens up to 440px wide the ☀️/🌙 button is left out
+  of the title bar (Cozy Night mode is in 🍄 Me → Preferences); ✏️, 💬 and the sync icon stay.
+- b) Day Aura: "⬇️ Receipt" (was "⬇️ Image") saves a picture of today's Life Receipt — thermal paper with zig-zag edges,
+  your logs, Aura points, streak, stamp, your note between "THANK YOU," and "COME AGAIN TOMORROW", and a barcode.
+  The open receipt has the same "⬇️ Save" button. Phones get the share sheet; computers download a PNG. The aura's
+  three buttons have smaller text and padding (still 44px tall to tap easily).
+- Files: `core/aura.js`, `core/styles.css`.

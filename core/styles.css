@@ -3042,3 +3042,14 @@ a.btn { text-decoration: none; }
 .pin__key:active { transform: scale(0.92); }
 .pin--shake { animation: pin-shake 0.35s ease; }
 @keyframes pin-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+/* 1 Dec 2026: on phones the ☀️/🌙 button lives in 🍄 Me (Cozy Night mode), so "Lifetracker" fits in full. */
+@media (max-width: 440px) {
+  .app-header .mode-toggle:not(.hdr-note) { display: none; }
+  .app-header__title { flex-shrink: 0; min-width: 0; }
+  .in-space .app-header__title { flex-shrink: 1; }
+  .app-header__inner { gap: 4px; }
+}
+/* 1 Dec 2026: the three Day Aura buttons are a little smaller (still easy to tap). */
+.aura__actions { gap: 6px; }
+.aura__actions .btn { padding: 0 12px; font-size: var(--font-size-xs); }
+.receipt__actions .btn { padding: 0 12px; }

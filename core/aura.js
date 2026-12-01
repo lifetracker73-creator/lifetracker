@@ -127,7 +127,7 @@ export async function auraCard() {
       el('div', { className: 'aura__actions' }, [
         button({ label: '🧾 Print Receipt', variant: 'secondary', onClick: () => openReceipt() }),
         button({ label: '✍️ Write', variant: 'secondary', onClick: () => writeAuraNote() }),
-        button({ label: '⬇️ Image', variant: 'secondary', ariaLabel: 'Save the Day Aura as an image', onClick: () => saveAuraImage(keys, stamp, rows.length) }),
+        button({ label: '⬇️ Receipt', variant: 'secondary', ariaLabel: 'Save today’s Life Receipt as an image', onClick: () => saveReceiptImage() }),
       ]),
       note ? el('p', { className: 'aura__note', text: `“${note}”` }) : null,
     ]),
@@ -194,6 +194,7 @@ export async function openReceipt() {
           }
         },
       }),
+      button({ label: '⬇️ Save', variant: 'secondary', ariaLabel: 'Save this receipt as an image', onClick: () => saveReceiptImage() }),
       button({ label: 'Done', variant: 'secondary', onClick: () => dlg.close() }),
     ]),
   ]);
@@ -229,64 +230,112 @@ export async function writeAuraNote() {
   setTimeout(() => box.input.focus(), 100);
 }
 
-/** Draws the Day Aura as a 1080 × 1350 picture (Instagram size) and shares or saves it. */
-export async function saveAuraImage(keys, stamp, count) {
+
+/** Draws today's Life Receipt as a picture (thermal paper, zig-zag edges, stamp, barcode) and shares or saves it. */
+export async function saveReceiptImage() {
+  const day = today();
+  const [rows, xp, st, profile] = await Promise.all([todayLog(day), xpInfo(day), streakInfo(day), getSettings('profile', { name: '' })]);
+  const keys = new Set(rows.map((r) => r.key));
+  const stamp = await persona(keys, rows.length);
   const note = await auraNote();
-  const W = 1080;
-  const H = 1350;
+  const W = 720;
+  const PAD = 56;
+  const mono = 'ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace';
+  // Lay out the lines first, to know how tall the paper is.
+  const measure = document.createElement('canvas').getContext('2d');
+  const wrapText = (text, font, max) => {
+    measure.font = font;
+    const out = [];
+    let line = '';
+    for (const w of String(text).split(' ')) {
+      const test = line ? `${line} ${w}` : w;
+      if (measure.measureText(test).width > max && line) { out.push(line); line = w; } else line = test;
+    }
+    out.push(line);
+    return out;
+  };
+  const items = [];
+  const add = (text, { font = `500 26px ${mono}`, align = 'left', right = '', gap = 38, color = '#1f1b2d' } = {}) => {
+    for (const [i, l] of wrapText(text, font, W - PAD * 2 - (right ? 80 : 0)).entries()) items.push({ text: l, font, align, right: i === 0 ? right : '', gap, color });
+  };
+  const rule = () => items.push({ rule: true, gap: 30 });
+  add('LIFETRACKER', { font: `900 44px ${mono}`, align: 'center', gap: 58 });
+  add(`${formatDate(day, { weekday: true }).toUpperCase()}`, { font: `500 22px ${mono}`, align: 'center', color: '#5b5468', gap: 32 });
+  add(`CUSTOMER: ${(profile.name || 'YOU').toUpperCase()}`, { font: `500 22px ${mono}`, align: 'center', color: '#5b5468', gap: 32 });
+  rule();
+  if (rows.length) rows.forEach((r) => add(`${r.time ? formatTime(r.time) : '--:--'}  ${r.text}`, { right: '+10' }));
+  else add('NO ITEMS YET. A GLASS OF WATER IS A GREAT FIRST ORDER.', { font: `500 22px ${mono}`, align: 'center' });
+  rule();
+  add('SPACES LOGGED', { font: `800 26px ${mono}`, right: `${keys.size}/13` });
+  add('AURA POINTS TODAY', { font: `800 26px ${mono}`, right: `+${xp.todayXp}` });
+  add('LEVEL', { right: `${xp.level}` });
+  add('STREAK', { right: `${st.streak} days` });
+  items.push({ stamp, gap: 120 });
+  add('THANK YOU,', { font: `500 22px ${mono}`, align: 'center', color: '#5b5468', gap: 32 });
+  if (note) add(note.toUpperCase(), { font: `800 26px ${mono}`, align: 'center', gap: 36 });
+  add('COME AGAIN TOMORROW', { font: `500 22px ${mono}`, align: 'center', color: '#5b5468', gap: 32 });
+  items.push({ barcode: `${day}${rows.length}${xp.xp}`, gap: 110 });
+  const H = PAD * 2 + items.reduce((s, it) => s + it.gap, 0) + 30;
+
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#1b1730';
+  // Paper with zig-zag top and bottom edges on a soft dark background.
+  ctx.fillStyle = '#2a2738';
   ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'lighter';
-  const colours = (keys.length ? keys : ['home', 'sleep', 'water']).map((k) => cssColor(`--ink-${k}`));
-  colours.forEach((c, i) => {
-    const x = W * (0.2 + ((i * 0.37) % 0.7));
-    const y = H * (0.2 + ((i * 0.53) % 0.6));
-    const r = W * (0.45 + (i % 3) * 0.1);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `${c}dd`);
-    g.addColorStop(1, `${c}00`);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.fillRect(0, H * 0.55, W, H * 0.45);
-  const font = getComputedStyle(document.body).fontFamily;
-  const wrap = (text, x, y, max, lineH) => {
-    const words = String(text).split(' ');
-    let line = '';
-    for (const w of words) {
-      const test = line ? `${line} ${w}` : w;
-      if (ctx.measureText(test).width > max && line) { ctx.fillText(line, x, y); y += lineH; line = w; } else line = test;
-    }
-    ctx.fillText(line, x, y);
-    return y + lineH;
-  };
-  ctx.fillStyle = '#ffffff';
+  const zig = 16;
+  ctx.fillStyle = '#fffdf7';
+  ctx.beginPath();
+  ctx.moveTo(0, zig);
+  for (let x = 0; x <= W; x += zig * 2) { ctx.lineTo(x + zig, 0); ctx.lineTo(Math.min(W, x + zig * 2), zig); }
+  ctx.lineTo(W, H - zig);
+  for (let x = W; x >= 0; x -= zig * 2) { ctx.lineTo(x - zig, H); ctx.lineTo(Math.max(0, x - zig * 2), H - zig); }
+  ctx.closePath();
+  ctx.fill();
   ctx.textBaseline = 'top';
-  ctx.font = `800 40px ${font}`;
-  ctx.fillText(`🔮 MY DAY AURA · ${formatDate(today()).toUpperCase()}`, 80, H * 0.6);
-  ctx.font = `900 76px ${font}`;
-  let y = wrap(stamp, 80, H * 0.6 + 70, W - 160, 88);
-  ctx.font = `700 44px ${font}`;
-  y = wrap(`${keys.map((k) => modules[k]?.emoji).join(' ')}  ${count} log${count === 1 ? '' : 's'} today`, 80, y + 10, W - 160, 56);
-  if (note) { ctx.font = `italic 700 46px ${font}`; wrap(`“${note}”`, 80, y + 16, W - 160, 58); }
-  ctx.font = `800 34px ${font}`;
-  ctx.globalAlpha = 0.8;
-  ctx.fillText('Lifetracker', 80, H - 90);
-  ctx.globalAlpha = 1;
+  let y = PAD;
+  for (const it of items) {
+    if (it.rule) {
+      ctx.strokeStyle = '#b9b2c8'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(PAD, y + 12); ctx.lineTo(W - PAD, y + 12); ctx.stroke(); ctx.setLineDash([]);
+    } else if (it.stamp) {
+      ctx.save();
+      ctx.translate(W / 2, y + 55);
+      ctx.rotate(-0.05);
+      ctx.font = `900 30px ${mono}`;
+      const tw = Math.min(W - PAD * 2, ctx.measureText(it.stamp).width + 40);
+      ctx.strokeStyle = '#c2185b'; ctx.lineWidth = 4;
+      ctx.strokeRect(-tw / 2, -30, tw, 60);
+      ctx.fillStyle = '#c2185b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(it.stamp, 0, 0, tw - 20);
+      ctx.restore();
+    } else if (it.barcode) {
+      let h = 0;
+      for (const ch of it.barcode) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      let x = PAD + 60;
+      ctx.fillStyle = '#1f1b2d';
+      while (x < W - PAD - 60) {
+        h = (h * 1103515245 + 12345) >>> 0;
+        const bw = 2 + (h % 4);
+        ctx.fillRect(x, y + 10, bw, 80);
+        x += bw + 2 + ((h >> 3) % 3);
+      }
+    } else {
+      ctx.font = it.font;
+      ctx.fillStyle = it.color;
+      ctx.textAlign = it.align === 'center' ? 'center' : 'left';
+      ctx.fillText(it.text, it.align === 'center' ? W / 2 : PAD, y);
+      if (it.right) { ctx.textAlign = 'right'; ctx.fillText(it.right, W - PAD, y); }
+    }
+    y += it.gap;
+  }
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
-  const file = new File([blob], `day-aura-${today()}.png`, { type: 'image/png' });
+  const file = new File([blob], `life-receipt-${day}.png`, { type: 'image/png' });
   try {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'My Day Aura' }); return; }
+    if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) { await navigator.share({ files: [file], title: 'My Life Receipt' }); return; }
   } catch (err) { if (err?.name === 'AbortError') return; }
   const { saveFile } = await import('./xlsx.js');
   saveFile(blob, file.name);
-  cheer('⬇️ Day Aura saved as an image');
+  cheer('⬇️ Life Receipt saved as an image');
 }
