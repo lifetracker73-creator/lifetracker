@@ -278,7 +278,7 @@ let active = null; // { module, friend, say, line }
 /** The small buddy card for a module screen (the router puts it at the top). */
 export function screenBuddy(module) {
   const [face, line] = SCREEN_START[module] || ['calm', 'Hi! 👋'];
-  const friend = buddy({ size: 64, outfit: module, face });
+  const friend = buddy({ size: 44, outfit: module, face }); // RD: compact, so the space starts sooner
   friend.setAttribute('aria-hidden', 'true');
   const say = document.createElement('span');
   say.className = 'buddy-card__say';

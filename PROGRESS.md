@@ -2514,3 +2514,26 @@ Checked at 375px in light and dark on a blank test copy with fake data: welcome,
 **Known issues**
 - Spaces still show their old screens inside the new shell until their -R units are built.
 - 🎙️ voice typing depends on the phone; where it isn't available the mic adds a demo phrase.
+
+## WTR-R1 + WTR-R2: 💧 Water redesign (1 Dec 2026)
+**Built**
+- Tabs 💧 Today | 📜 History | 🎯 Daily Goals (`#/water`, `#/water/history`, `#/water/goals`).
+- Today: wave orb (%, ml), "A little behind / Good flow / Goal met" badge, ml left, next checkpoint hint, pace for
+  the time of day, 25/50/75/100% checkpoints, 4 one-tap bottles (Quick Sip 150, Tall Glass 250, Desk Bottle 500,
+  Gym Flask 750), drink type pills with hydration credit (💧 100%, ⚡ electrolyte 110%, 🍵 tea 90%, ☕ coffee 80%) and a
+  custom pour slider, synergy nudge (e.g. "Sweat deficit +500 ml now"), today's pours with +1 and delete/Undo.
+- History: daily average, goals met, best day; tappable 7/14/30-day chart with a dashed goal line; All / Water /
+  Other filter; tap a day to see its pours with "Log today"; goal-day streak.
+- Daily Goals: 2.0/2.5/3.0/3.5 L presets and a slider, boosts (🏋️ Gym +500 ml is automatic on workout days,
+  ☀️ Hot weather +300, ☕ Coffee day +200), morning/afternoon/evening pacing, your own bottles (emoji, name, size,
+  add/remove/reset).
+- ➕ Drink: bottles, drink type, slider, "Pour" and "💾 Save as bottle".
+- Each pour: a humor line, +10 XP; reaching the goal: confetti and the buddy cheer.
+- Space screens now start with a smaller buddy line; inside a space the 💬 Dump button is just 💬 on phones.
+
+**Saved data:** water entries get an optional `drink` (old ones count as plain water). Water settings get
+`vessels` and `boosts`; `dailyGoalMl` is the base goal. The old `quickAmounts` setting stays saved but unused.
+Files: `water/index.js` (rewritten), `core/buddy.js`, `core/styles.css`.
+
+**Known issues**
+- The goal shown elsewhere in older cards uses the base goal without boosts.
