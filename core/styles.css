@@ -2816,3 +2816,42 @@ a.btn { text-decoration: none; }
 .target__big { margin: 0; font-size: var(--font-size-xl); font-weight: 900; }
 /* Anything switched off with the hidden attribute really disappears, whatever its layout. */
 [hidden] { display: none !important; }
+
+/* ═══════════════ GYM-R1…R3: 🏋️ Gym log ═══════════════ */
+.live-start { display: flex; flex-direction: column; gap: var(--space-3); background: linear-gradient(160deg, color-mix(in srgb, var(--accent-gym) 70%, var(--color-surface)), var(--color-surface)); }
+.live-start p { margin: 0; }
+.live-head { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 5; display: flex; flex-direction: column; gap: var(--space-2); }
+.live-head__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.live-head__row p { margin: 0; }
+.live-head__name { font-size: var(--font-size-lg); }
+.live-head__stats { grid-template-columns: repeat(3, auto); gap: var(--space-4); }
+.live-head__stats .metric__value { font-size: var(--font-size-lg); }
+.rest-bar:empty { display: none; }
+.rest-bar { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-2) 0 var(--space-3); border-radius: 16px; overflow: hidden; background: var(--color-surface-2); }
+.rest-bar__fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink-gym) 30%, transparent); transition: width 500ms linear; }
+.rest-bar strong { position: relative; flex: 1; }
+.rest-bar .btn { position: relative; min-height: 38px; padding: 0 var(--space-3); }
+.live-ex { display: flex; flex-direction: column; gap: var(--space-3); }
+.live-ex.is-done { box-shadow: var(--shadow-card), inset 0 0 0 2px var(--ink-weight); }
+.live-ex__head { display: flex; flex-direction: column; }
+.live-ex__sets { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-dot { padding: 4px 10px; border-radius: var(--radius-full); background: var(--color-surface-2); font-size: var(--font-size-xs); font-weight: 800; color: var(--color-text-muted); }
+.set-dot.is-on { background: var(--accent-gym); color: var(--color-on-accent); }
+.set-dot.is-pr { background: #ffe08a; }
+.live-ex__inputs { display: grid; grid-template-columns: 1fr; gap: var(--space-2); }
+@media (min-width: 480px) { .live-ex__inputs { grid-template-columns: 1fr 1fr; } }
+.week-day { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: 22px; background: var(--color-surface); box-shadow: var(--shadow-card); }
+.week-day.is-today { box-shadow: var(--shadow-card), inset 0 0 0 2px var(--ink-gym); }
+.week-day.is-done { background: color-mix(in srgb, var(--accent-weight) 35%, var(--color-surface)); }
+.week-day__head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.week-day__done { font-size: var(--font-size-xs); font-weight: 900; }
+.week-day__focus { margin: 0; font-size: var(--font-size-sm); }
+.week-day__more summary { cursor: pointer; font-weight: 800; font-size: var(--font-size-sm); color: var(--color-text-muted); min-height: 36px; display: flex; align-items: center; }
+.week-day .btn { align-self: flex-start; }
+.act-est { margin: 0; font-weight: 900; }
+.goal-row { display: flex; flex-direction: column; gap: 6px; }
+.trophies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.trophy { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--space-3); border-radius: 18px; background: linear-gradient(160deg, #fff3c4, var(--color-surface-2)); color: var(--color-text); }
+:root[data-mode="dark"] .trophy { background: linear-gradient(160deg, #4a3f1f, var(--color-surface-2)); }
+.trophy__cup { font-size: 1.6rem; }
+.trophy__date { font-size: var(--font-size-xs); }

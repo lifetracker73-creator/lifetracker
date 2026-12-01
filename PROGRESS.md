@@ -2658,3 +2658,29 @@ medicines in the new `meds` drawer and ticks in `medDoses`. Files: new `medical/
 
 **Saved data:** weight entries may get `tags`; weight settings get `unit` and `startKg`. Files: `weight/index.js`
 (rewritten), new `core/foodtargets.js`, `food/redesign.js`, `core/styles.css`, `sw.js`.
+
+## GYM-R1…R3: 🏋️ Gym log redesign (1 Dec 2026)
+**Built** (☀️ Today quick log, plan checklist, +step, one-tap activities, 💪 My workouts, exercise library, sessions
+and the older insights are all kept)
+- Tabs ⚡ Live Workout | ☀️ Today | 🗓️ Build Week | 🏃 Activities | 📊 Insights | 💪 My workouts (`#/gym/<tab>`). Gym opens on
+  Live Workout while one is running, otherwise on Today.
+- ⚡ Live Workout: start today's planned workout, any of your workouts, or build one from your exercises. Each card
+  shows last time's weight × reps (pre-filled), ±2.5 kg and ±1 rep steppers, set chips, "✓ Log set N" (1 tap), Undo last
+  set; cardio cards have minutes and "Mark done". After each set a 60-second rest bar with +15s / Skip (buzzes when
+  done, if the phone can). A heavier weight than ever before = 🏆 PR with confetti. Live time, sets and kg volume at the
+  top. 🏆 Finish & Save saves one workout (minutes, volume) with each exercise (sets, last reps, top weight and every set
+  in `setLog`); Food +220 kcal / +20 g protein and Water +500 ml follow automatically. Discard asks first. A running
+  workout survives closing the app.
+- 🗓️ Build Week: 1-tap Push / Pull / Legs, Upper / Lower, Full Body 3× (ready-made workouts are saved as your copies
+  where they exist); Mon–Sun cards with day type (Strength / Cardio / Active Recovery / Rest), focus, workout, planned
+  exercises / notes, ✅ Done badges from this week's workouts and "▶ Load into Live Workout". Same `weekPlan` as
+  "My week", plus `weekDetail`.
+- 🏃 Activities: Running, Brisk Walk, Cycling, Yoga, Badminton, Swimming, HIIT, Sports; duration slider, Light /
+  Moderate / Intense, calorie estimate from your latest weight; saved as a workout so it counts toward the week.
+- 📊 Insights: weekly goals (active days, minutes, kg volume) with bars and steppers; 7-day Minutes / Volume chart;
+  recent sessions with Repeat (into Live Workout, or logs an activity again); 🏆 PR Trophy Cabinet.
+- ➕ Set/Act: start / resume the live workout, or a 1-tap 30-minute activity.
+
+**Saved data:** workouts may get `volumeKg`, `activity`, `intensity`, `kcal`; exercise entries may get `setLog`
+([{ weightKg, reps }]); gym settings get `live`, `weekDetail`, `weeklyTargets`. Files: new `gym/redesign.js`;
+`gym/index.js` (tabs), `core/styles.css`, `sw.js`.

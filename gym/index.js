@@ -8,7 +8,8 @@
 // GYM-5: routines: save a session as a routine, edit / delete, start a new session from one in one tap.
 // GYM-6: insights: workouts per week (last 12 weeks), gym streak vs weekly goal, most-trained exercises.
 // Everything calculated (records, streaks, counts) is worked out on screen, never stored.
-import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
+import { card, button, input, list, listItem, emptyState, toast, progressBar, el, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
 import { list as listAll, add, update, remove, restore, getSettings, saveSettings } from '../core/storage.js';
 import { today, formatDate, addDays, weekStart, daysBetween } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
@@ -656,10 +657,10 @@ function exercisePicker({ mine, getText, onPick, label = '📖 Browse exercises'
 
 export async function render(root, { path = [] } = {}) {
   if (path[0] === 'session' && path[1]) return sessionScreen(root, path[1]);
-  return mainScreen(root);
+  return mainScreen(root, path[0]);
 }
 
-async function mainScreen(root) {
+async function mainScreen(root, startTab = 'today') {
   let d = await loadAll();
 
   async function reload() {
@@ -1734,32 +1735,44 @@ async function mainScreen(root) {
   }
 
   // ---- Tabs ----
-  const tabs = [['today', '☀️ Today'], ['workouts', '💪 My workouts'], ['insights', '📊 Insights']].map(([key, label]) => {
-    const b = button({ label, variant: 'secondary', onClick: () => showTab(key) });
-    b.dataset.tab = key;    return b;
-  });
-  function showTab(key) {
-    tabs.forEach((b) => {
-      const on = b.dataset.tab === key;
-      b.classList.toggle('btn--primary', on);
-      b.classList.toggle('btn--secondary', !on);
-      b.setAttribute('aria-pressed', String(on));
-    });
+  // GYM-R1…R3: ⚡ Live Workout | ☀️ Today | 🗓️ Build Week | 🏃 Activities | 📊 Insights | 💪 My workouts.
+  const extraView = el('div', { className: 'stack' });
+  const NEW = { live: rd.liveExtras, week: rd.weekExtras, activities: rd.activitiesExtras, insights: rd.insightsExtras };
+  let currentTab = 'today';
+  async function showTab(key) {
+    currentTab = key;
+    bar.setActive(key);
     todayView.hidden = key !== 'today';
     workoutsView.hidden = key !== 'workouts';
     insightsView.hidden = key !== 'insights';
+    extraView.hidden = !NEW[key];
     if (key === 'insights') drawInsights();
+    if (NEW[key]) extraView.replaceChildren(...await NEW[key](() => showTab(key)));
   }
+  const bar = subTabs({
+    tabs: [
+      { key: 'live', label: '⚡ Live Workout' }, { key: 'today', label: '☀️ Today' }, { key: 'week', label: '🗓️ Build Week' },
+      { key: 'activities', label: '🏃 Activities' }, { key: 'insights', label: '📊 Insights' }, { key: 'workouts', label: '💪 My workouts' },
+    ],
+    active: 'today', label: 'Gym log sections',
+    onChange: (key) => { history.replaceState(null, '', `#/gym${key === 'today' ? '' : `/${key}`}`); showTab(key); },
+  });
 
   drawWorkouts();
   drawToday();
-  showTab('today');
-  root.append(el('div', { className: 'mod-gym stack' }, [
-    // Tabs sized to their words, so they fit on one line on a 360px phone.
-    el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Gym log view', style: 'grid-auto-columns: auto' }, tabs),
-    todayView, workoutsView, insightsView,
-  ]));
+  root.append(el('div', { className: 'mod-gym stack' }, [bar, extraView, todayView, workoutsView, insightsView]));
+  const onGym = async () => {
+    if (!bar.isConnected) { document.removeEventListener('gymchange', onGym); return; }
+    await reload();
+    showTab(currentTab);
+  };
+  document.addEventListener('gymchange', onGym);
+  const live = (await getSettings('gym', { live: null })).live;
+  await showTab(['live', 'week', 'activities', 'insights', 'workouts'].includes(startTab) ? startTab : (live ? 'live' : 'today'));
 }
+
+export { loadAll, myRoutineFrom, ROUTINES };
+export { composer } from './redesign.js';
 
 // ---------- one workout session (GYM-2, 3, 4, 5) ----------
 
