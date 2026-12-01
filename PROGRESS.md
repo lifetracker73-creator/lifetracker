@@ -2563,3 +2563,36 @@ Files: `water/index.js` (rewritten), `core/buddy.js`, `core/styles.css`.
 **Saved data:** new food settings `supplements`, `gymSync`, `eatOutPaise`, `preset`; supplements ticked go in the new
 `suppDoses` drawer. Food entries from "Text your day" have only a name (and kcal if typed). Files: new
 `food/redesign.js`; `food/index.js` (tabs at the end, helpers exported), `core/styles.css`, `sw.js`.
+
+## MON-R1…R6: 💸 Money redesign (1 Dec 2026)
+**Built** (expenses, categories, month summary, charts, budgets, month Excel report, Split, Lent and Daily spend
+are all kept)
+- Tabs 💸 Today | 📜 History | 🧾 Budgets | 🏺 Savings | 🧰 Tools (also shown on the Split, IOU and Daily spend pages).
+- Today: **Safe to Spend Today** (from your category budgets, or 80% of your salary if no budgets: what's left this
+  month ÷ days left, minus today), savings rate, month left, spent today; 1-tap usual spends (☕ Chai ₹20, 🛺 Auto ₹100,
+  🛒 Groceries ₹500, 🍛 Lunch ₹150); 🎉 Claim ₹0 No-Spend Day (+15 XP, confetti) with its streak; today's spends with
+  ✨ Worth it / 🎯 Need / 😅 Impulse tags. The full add form and expense list stay below.
+- History: 7-day chart (🎉 0 on claimed no-spend days), category and feeling filters, tap a day for its spends with
+  "Log today", Worth-it / Need / Impulse bar for 30 days; This month and Charts cards below, 📈 Daily spend link.
+- Budgets: category envelopes with spent-vs-limit bars and a limit slider; bills & subscriptions radar (next due,
+  overdue / due today, 1-tap Pay logs it in Money); "+ Add subscription or bill" (Monthly, 28-day plan, Quarterly,
+  Yearly, LPG ~90 days). These are saved as ⏳ Find Out recurring expenses, so they feed Reality and Find Out too.
+- Savings: savings jars (Emergency Fund / Dream Trip / Gifts or your own, goal, +₹100/+₹500/+₹1,000, delete with Undo);
+  🧊 Impulse Cool-Off Vault with a 48-hour countdown, "🎉 Resisted! Move to Jar" (+25 XP, confetti) or "Buy it" after
+  48 hours.
+- Tools → ⚡ Reality: Solo / Couple / Family / Flatmates with member and earner steppers; Consumption share (÷ members)
+  or Earner burden (÷ earners); salary and work hours (shared with Find Out, kept on the phone); daily and hourly
+  income vs expense; hourly wage; 🕰️ Daily Freedom Clock; time-price converter; breakdown of every bill (monthly,
+  28-day, custom days like LPG, multi-month big buys), 🧴 skincare products (price ÷ lasts days) and the 30-day
+  everyday average, each switchable 👥 Shared / 🧍 Mine, with cycle-day steppers for day-based bills.
+- Tools → 🤝 Split and 🔄 IOU open the existing pages (Equal with people ticks, Exact ₹, %, Shares, fewest payments,
+  Settle). IOU now has +50% paid, ✓ Settle all and 💬 Ping (copies a polite WhatsApp reminder).
+- Tools → 📊 Export: This Month / Last 30 / Last 90 / All Time or From–To, choose Transactions, Budgets, Splitwise, IOU,
+  Daily & Hourly Reality, live row counts and net, 📊 Excel (.xlsx), 🧾 CSV, 📋 Copy for Google Sheets. Paused when
+  Money's Excel switch is off in 🔒 Privacy. The old month report card is kept below.
+- ➕ Spend: 💸 Expense (amount + quick amounts, category, UPI/Card/Cash, feeling, optional note), 💰 Income,
+  🧊 Freeze Buy.
+
+**Saved data:** expenses may get `joy`; new drawers `incomes`, `savingsJars`, `frozenBuys` (from migration 12);
+money settings `usual` and `reality`; `me.noSpendDays`. Files: new `money/redesign.js`; `money/index.js` (tabs),
+`money/lent.js` (Ping etc.), `core/styles.css`, `sw.js`.

@@ -8,7 +8,22 @@
 // MON-6: Export card: the month chosen above, or any dates picked, as an Excel file (a colourful Summary tab + all Expenses).
 // The 8 starter categories are saved once, the first time this screen opens (MON-2 lets you edit them).
 // Each expense keeps its category's ID in `category`, so renaming a category never breaks old expenses.
-import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
+// MON-R1…R6 (REDESIGN): tabs 💸 Today | 📜 History | 🧾 Budgets | 🏺 Savings | 🧰 Tools; the new pieces live in redesign.js.
+import { card, button, input, list, listItem, emptyState, toast, progressBar, el, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
+
+const MONEY_TABS = [
+  { key: 'today', label: '💸 Today' }, { key: 'history', label: '📜 History' }, { key: 'budgets', label: '🧾 Budgets' },
+  { key: 'savings', label: '🏺 Savings' }, { key: 'tools', label: '🧰 Tools' },
+];
+// The tab bar on every Money page (Split, IOU and Daily spend pages show it too).
+function moneyTabs(active, onChange) {
+  return subTabs({
+    tabs: MONEY_TABS, active, label: 'Money sections',
+    onChange: onChange || ((key) => { location.hash = `#/money${key === 'today' ? '' : `/${key}`}`; }),
+  });
+}
+export { composer } from './redesign.js';
 import {
   add, update, remove, restore, list as listAll, getSettings, saveSettings,
 } from '../core/storage.js';
@@ -409,10 +424,10 @@ function expensesWorkbook({ title, from, to, items, prevItems, prevLabel, catego
 
 export async function render(root, { path = [] } = {}) {
   // REFINE-5: 🤝 Split bills ("#/money/split…") and 📒 Lent & borrowed ("#/money/lent") are their own pages.
-  if (path[0] === 'split') return (await import('./split.js')).render(root, path.slice(1));
-  if (path[0] === 'lent') return (await import('./lent.js')).render(root);
+  if (path[0] === 'split') { root.append(moneyTabs('tools')); return (await import('./split.js')).render(root, path.slice(1)); }
+  if (path[0] === 'lent') { root.append(moneyTabs('tools')); return (await import('./lent.js')).render(root); }
   // REF-7: 📈 Daily spend ("#/money/daily").
-  if (path[0] === 'daily') return (await import('./daily.js')).render(root);
+  if (path[0] === 'daily') { root.append(moneyTabs('history')); return (await import('./daily.js')).render(root); }
 
   // `categories` and `catById` are replaced whenever a category is added, changed or deleted (MON-2).
   let categories = await loadCategories();
@@ -436,6 +451,7 @@ export async function render(root, { path = [] } = {}) {
     const expense = fields.read();
     if (!expense) return;
     await add('expenses', expense);
+    document.dispatchEvent(new CustomEvent('moneychange')); // MON-R1: the new pieces refresh too
     fields.amount.input.value = '';
     fields.note.input.value = '';
     toast({ message: `Saved ${formatMoney(expense.amountPaise)} · ${catText(expense.category)} ✨` });
@@ -1008,37 +1024,63 @@ export async function render(root, { path = [] } = {}) {
     });
   }
 
-  root.append(el('div', { className: 'mod-money stack' }, [
-    card({ title: 'Add expense', module: 'money', children: [form] }),
-    card({ title: 'This month', module: 'money', children: [el('div', { className: 'stack' }, [
-      el('div', { className: 'month-nav' }, [prevBtn, monthTitle, nextBtn]),
-      el('div', {}, [monthTotal, monthCount, monthCompare]),
-      monthCats,
-    ])] }),
-    card({ title: 'Budgets', module: 'money', children: [el('div', { className: 'stack' }, [
-      el('p', { className: 'progress-note', text: 'The same budget every month. Follows the month chosen above.' }),
-      budgetSummary,
-      budgetListBox,
-    ])] }),
-    card({ title: 'Charts', module: 'money', children: [el('div', { className: 'stack' }, [
-      el('h3', { className: 'list-group__title' }, [catTitle]),
-      catChartBox,
-      catEmpty,
-      el('h3', { className: 'list-group__title' }, [el('span', { text: 'Over time' })]),
-      el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Show spending by' }, viewButtons),
-      timeChartBox,
-      timeNote,
-    ])] }),
-    card({ title: 'Export', module: 'money', children: [exportBox] }),
-    card({ title: 'Expenses', children: [listBox] }),
-    card({ title: 'Categories', module: 'money', children: [catForm, catListBox] }),
-    // REFINE-5: just two buttons; everything about them shows only on their own pages.
-    card({ title: 'More money tools', module: 'money', children: [el('div', { className: 'stack money-tools' }, [
-      el('a', { className: 'btn btn--secondary btn--block', href: '#/money/split' }, [el('span', { text: '🤝 Split bills' })]),
-      el('a', { className: 'btn btn--secondary btn--block', href: '#/money/lent' }, [el('span', { text: '📒 Lent & borrowed' })]),
+  // MON-R1…R6: the cards are shared out over the 5 tabs, each with its new pieces from redesign.js on top.
+  const panels = {
+    today: [
+      card({ title: 'Add expense (full form)', module: 'money', children: [form] }),
+      card({ title: 'Expenses', children: [listBox] }),
+    ],
+    history: [
+      card({ title: 'This month', module: 'money', children: [el('div', { className: 'stack' }, [
+        el('div', { className: 'month-nav' }, [prevBtn, monthTitle, nextBtn]),
+        el('div', {}, [monthTotal, monthCount, monthCompare]),
+        monthCats,
+      ])] }),
+      card({ title: 'Charts', module: 'money', children: [el('div', { className: 'stack' }, [
+        el('h3', { className: 'list-group__title' }, [catTitle]),
+        catChartBox,
+        catEmpty,
+        el('h3', { className: 'list-group__title' }, [el('span', { text: 'Over time' })]),
+        el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Show spending by' }, viewButtons),
+        timeChartBox,
+        timeNote,
+      ])] }),
       el('a', { className: 'btn btn--secondary btn--block', href: '#/money/daily' }, [el('span', { text: '📈 Daily spend' })]),
-    ])] }),
-  ]));
+    ],
+    budgets: [
+      card({ title: 'Budget summary', module: 'money', children: [el('div', { className: 'stack' }, [
+        el('p', { className: 'progress-note', text: 'The same budget every month. Follows the month chosen in History.' }),
+        budgetSummary,
+        budgetListBox,
+      ])] }),
+      card({ title: 'Categories', module: 'money', children: [catForm, catListBox] }),
+    ],
+    savings: [],
+    tools: [card({ title: 'Month report (Excel)', module: 'money', children: [exportBox] })],
+  };
+  let tab = MONEY_TABS.some((t) => t.key === path[0]) ? path[0] : 'today';
+  const extrasBox = el('div', { className: 'stack' });
+  const panelBox = el('div', { className: 'stack' });
+  async function drawTab() {
+    const redraw = () => drawTab();
+    const parts = tab === 'today' ? await rd.todayExtras(redraw)
+      : tab === 'history' ? await rd.historyExtras(redraw)
+        : tab === 'budgets' ? await rd.budgetsExtras(redraw)
+          : tab === 'savings' ? await rd.savingsExtras(redraw)
+            : await rd.toolsExtras(redraw, path[0] === 'tools' ? path[1] : 'reality');
+    extrasBox.replaceChildren(...parts);
+    panelBox.replaceChildren(...(tab === 'tools' && (location.hash.split('/')[3] || 'reality') !== 'export' ? [] : panels[tab]));
+  }
+  const bar = moneyTabs(tab, (key) => { tab = key; path = [key]; history.replaceState(null, '', `#/money${key === 'today' ? '' : `/${key}`}`); drawTab(); });
+  root.append(el('div', { className: 'mod-money stack' }, [bar, extrasBox, panelBox]));
+  const onMoney = async () => {
+    if (!bar.isConnected) { document.removeEventListener('moneychange', onMoney); return; }
+    await categoriesChanged();
+    await refreshAll();
+    drawTab();
+  };
+  document.addEventListener('moneychange', onMoney);
 
   await refreshAll();
+  await drawTab();
 }

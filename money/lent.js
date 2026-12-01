@@ -242,7 +242,27 @@ export async function render(root) {
     const panel = el('div', { className: 'stack loan-panel' });
     if (editingId === loan.id) panel.append(editForm(loan));
     else {
-      if (left(loan) > 0) panel.append(backForm(loan));
+      if (left(loan) > 0) {
+        // MON-R5: 1-tap "+50% paid", "Settle all" and a polite 💬 Ping message.
+        const payBack = async (paise, word) => {
+          await update('loans', loan.id, { repayments: [...(loan.repayments || []), { date: today(), amountPaise: paise, paymentMode: 'UPI' }] });
+          await refresh();
+          toast({ message: `${word}: ${formatMoney(paise)} noted ✅` });
+        };
+        const half = Math.min(left(loan), Math.round(loan.amountPaise / 2));
+        panel.append(el('div', { className: 'btn-row' }, [
+          button({ label: '+50% paid', variant: 'secondary', onClick: () => payBack(half, 'Half back') }),
+          button({ label: '✓ Settle all', variant: 'primary', onClick: () => payBack(left(loan), 'Settled') }),
+          loan.direction === 'lent' ? button({
+            label: '💬 Ping', variant: 'secondary',
+            onClick: async () => {
+              const msg = `Hi ${loan.person}! Hope you're doing well 😊 Just a gentle reminder about the ${formatMoney(left(loan))}${loan.note ? ` for ${loan.note}` : ''} from ${formatDate(loan.date)}. No rush at all — whenever it's easy for you. Thanks! 🙏`;
+              try { await navigator.clipboard.writeText(msg); toast({ message: '💬 Polite reminder copied — paste it in WhatsApp' }); } catch { toast({ message: msg, duration: 9000 }); }
+            },
+          }) : null,
+        ]));
+        panel.append(backForm(loan));
+      }
       if ((loan.repayments || []).length) {
         panel.append(
           el('div', { className: 'list-group__title' }, [el('span', { text: loan.direction === 'lent' ? 'Money back' : 'Paid back' })]),

@@ -2726,3 +2726,45 @@ a.btn { text-decoration: none; }
 .pick-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: none; border-radius: 16px; background: var(--color-surface-2); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
 .pick-row__name { font-weight: 800; }
 .preset.is-on { box-shadow: inset 0 0 0 3px var(--ink); }
+
+/* ═══════════════ MON-R1…R6: 💸 Money ═══════════════ */
+.money-hero { background: linear-gradient(160deg, color-mix(in srgb, var(--accent-money) 70%, var(--color-surface)), var(--color-surface) 80%); }
+.money-hero p { margin: 0 0 var(--space-2); }
+.money-hero__big { font-size: 2.6rem; font-weight: 900; line-height: 1.05; letter-spacing: -0.02em; }
+.money-hero .metric__value { font-size: var(--font-size-lg); }
+.nospend { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.spend-row { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: 18px; background: var(--color-surface-2); }
+.spend-row__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.spend-row .pill { background: var(--color-surface); }
+.spend-row .pill.is-on { background: var(--accent); }
+.joy-ratio__bar { display: flex; height: 14px; border-radius: var(--radius-full); overflow: hidden; background: var(--color-surface-2); }
+.joy--worth { background: var(--ink-money); }
+.joy--need { background: var(--ink-water); }
+.joy--impulse { background: var(--ink-food); }
+.envelope { display: flex; flex-direction: column; gap: 6px; padding: var(--space-3); border-radius: 18px; background: var(--color-surface-2); }
+.envelope__head { display: flex; flex-direction: column; }
+.envelope .drawer { background: var(--color-surface); }
+.bill { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-3); border-radius: 18px; background: var(--color-surface-2); }
+.bill--soon { box-shadow: inset 0 0 0 2px var(--ink-food); }
+.bill__main { flex: 1; min-width: 150px; display: flex; flex-direction: column; }
+.bill .btn { min-height: 40px; padding: 0 var(--space-4); }
+.jar { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: 20px; background: var(--color-surface-2); }
+.jar__head { display: flex; align-items: center; gap: var(--space-3); }
+.jar__emoji { font-size: 1.8rem; }
+.jar__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.jar .btn--secondary { background: var(--color-surface); }
+.frozen { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3); border-radius: 20px; background: color-mix(in srgb, var(--accent-water) 45%, var(--color-surface)); }
+.frozen__ice { font-size: 1.8rem; }
+.frozen__text { flex: 1; min-width: 150px; display: flex; flex-direction: column; }
+.frozen__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.reality-pair__row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.reality-in { background: color-mix(in srgb, var(--accent-money) 60%, var(--color-surface)); }
+.reality-out { background: color-mix(in srgb, var(--accent-food) 60%, var(--color-surface)); }
+.reality-pair .metric__value { font-size: var(--font-size-lg); }
+.freedom { text-align: center; background: linear-gradient(160deg, color-mix(in srgb, var(--accent-sleep) 60%, var(--color-surface)), var(--color-surface)); }
+.freedom__time { margin: var(--space-2) 0; font-size: 2.4rem; font-weight: 900; }
+.reality-price { margin: 0; font-weight: 900; font-size: var(--font-size-lg); }
+.reality-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-3); border-radius: 18px; background: var(--color-surface-2); }
+.reality-row__main { flex: 1; min-width: 150px; display: flex; flex-direction: column; font-size: var(--font-size-sm); }
+.reality-row__nums { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--font-size-sm); }
+.reality-row .btn { min-height: 40px; padding: 0 var(--space-3); background: var(--color-surface); }
