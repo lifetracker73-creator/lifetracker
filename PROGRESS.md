@@ -2638,3 +2638,23 @@ Files: new `sleep/redesign.js`; `sleep/index.js`, `core/styles.css`, `sw.js`.
 **Saved data:** visits may get `bloodTest` and `tests`; expenses from visits carry `linkedSource: { type: 'medical', id }`;
 medicines in the new `meds` drawer and ticks in `medDoses`. Files: new `medical/redesign.js`; `medical/index.js`,
 `core/styles.css`, `sw.js`.
+
+## WGT-R1 + WGT-R2: ⚖️ Weight redesign (1 Dec 2026)
+**Built**
+- Tabs ⚖️ Log & BMI | 📈 History | 🎯 Target & Height (`#/weight`, `#/weight/history`, `#/weight/target`).
+- Log & BMI: −0.5 / −0.1 / +0.1 / +0.5 stepper starting at your last weigh-in (the middle can be typed), kg / lbs
+  switch (always saved in kg), date picker for past days (one per day, saving again replaces it), calm tags
+  (🌅 Fasted, 🏋️ Post-Gym, 💧 Hydrated, 🧂 Late Meal), current and target BMI, colour BMI gauge with a pointer and a
+  target dot, healthy weight range for your height, recent weigh-ins with change, ✏️ (load into the stepper) and
+  delete/Undo.
+- History: 7-day smooth average plus weigh-in points with a dashed target line, 30 / 90 / 365 days, change of the
+  average since the start.
+- Target & Height: height in cm or ft / in (kept in sync), target weight stepper, weight loss / maintenance / gain
+  wording, progress bar from your start, weekly pace (last 4 weeks of the average) and weeks to go, 🍱 Auto-Sync Food
+  Targets (Lean Cut / Balanced / Muscle from your goal direction).
+- ➕ Weigh-in: stepper + tags, saves today.
+- The Food presets moved into `core/foodtargets.js` so Food and Weight share them.
+- Anything hidden with the `hidden` attribute now always disappears (one global style rule).
+
+**Saved data:** weight entries may get `tags`; weight settings get `unit` and `startKg`. Files: `weight/index.js`
+(rewritten), new `core/foodtargets.js`, `food/redesign.js`, `core/styles.css`, `sw.js`.

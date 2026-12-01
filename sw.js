@@ -48,6 +48,7 @@ const FILES = [
   './core/homefeed.js',
   './core/aura.js',
   './core/braindump.js',
+  './core/foodtargets.js',
   './core/vendor/chart.umd.min.js',
   './core/fonts/Nunito-Variable.ttf',
   './core/fonts/Quicksand-Variable.ttf',

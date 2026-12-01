@@ -1,363 +1,302 @@
-// ⚖️ weight module screens.
-// WGT-1: log today's weight (one per day; saving again replaces it), list of entries, edit/delete with Undo.
-// WGT-2: history line chart (30/90/365 days) with a 7-day average line and change since start.
-// WGT-3: BMI (if height is set in ⚙️ Settings) and progress toward the goal weight.
-import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
-import {
-  add, update, remove, restore, list as listAll, listByDate, getSettings, saveSettings,
-} from '../core/storage.js';
-import { today, formatDate, addDays, dateRange } from '../core/dates.js';
+// ⚖️ Weight (WGT-1…3, redesigned in WGT-R1 and WGT-R2).
+// Tabs: Log & BMI | History | Target & Height ("#/weight", "#/weight/history", "#/weight/target").
+// Log & BMI: −0.5 / −0.1 / +0.1 / +0.5 stepper anchored to your last weigh-in (or type it), kg / lbs, calm context tags
+//   (🌅 Fasted, 🏋️ Post-Gym, 💧 Hydrated, 🧂 Late Meal), any date (one weigh-in per day; saving again replaces it),
+//   current and target BMI, colour BMI gauge with a pointer, healthy weight range for your height, recent weigh-ins.
+// History: weights with a calm 7-day smooth average and a dashed target line (30 / 90 / 365 days), change since start.
+// Target & Height: height in cm or ft / in (kept in sync), target weight, lose / maintain / gain wording, progress bar,
+//   weekly pace and ETA, 🍱 Auto-Sync Food Targets.
+// Saved: weight entries { date, weightKg, tags }; weight settings { heightCm, goalKg, heightUnit, unit, startKg }.
+import { el, button, card, subTabs, pills, stepper, bottomSheet, input, toast, progressBar, statPill, metric } from '../core/ui.js';
+import { add, update, remove, restore, list as listAll, listByDate, getSettings, saveSettings } from '../core/storage.js';
+import { today, formatDate, addDays, dateRange, daysBetween } from '../core/dates.js';
 import { formatKg, formatCm, formatNumber } from '../core/format.js';
 import { lineChart } from '../core/charts.js';
+import { quip, cheer, floatXp, bias } from '../core/fx.js';
+import { applyPreset, PRESETS } from '../core/foodtargets.js';
 
 const MIN_KG = 20;
 const MAX_KG = 300;
-const HISTORY_DAYS = [30, 90, 365];
-// heightCm and goalKg are always saved in metric; heightUnit only changes how height is typed/shown.
-const DEFAULTS = { heightCm: null, goalKg: null, heightUnit: 'cm' };
+const LB = 2.20462;
 const CM_PER_INCH = 2.54;
+const DEFAULTS = { heightCm: null, goalKg: null, heightUnit: 'cm', unit: 'kg', startKg: null };
+const TAGS = [['fasted', '🌅 Fasted'], ['postgym', '🏋️ Post-Gym'], ['hydrated', '💧 Hydrated'], ['latemeal', '🧂 Late Meal']];
+const TABS = [{ key: 'log', label: '⚖️ Log & BMI' }, { key: 'history', label: '📈 History' }, { key: 'target', label: '🎯 Target & Height' }];
+const BANDS = [['Underweight', 0, 18.5, 'under'], ['Healthy', 18.5, 25, 'healthy'], ['Overweight', 25, 30, 'over'], ['Obese', 30, 99, 'obese']];
 
-// 170 -> { ft: 5, inch: 7 } (rounded to the nearest inch).
+const round1 = (n) => Math.round(n * 10) / 10;
+const toUnit = (kg, unit) => (unit === 'lbs' ? round1(kg * LB) : round1(kg));
+const fromUnit = (v, unit) => (unit === 'lbs' ? round1(v / LB) : round1(v));
+const wText = (kg, unit) => (unit === 'lbs' ? `${formatNumber(toUnit(kg, unit), 1)} lbs` : formatKg(kg));
 function cmToFeetInches(cm) {
   const totalInches = Math.round(cm / CM_PER_INCH);
   return { ft: Math.floor(totalInches / 12), inch: totalInches % 12 };
 }
-
-// "170 cm (5 ft 7 in)" or "5 ft 7 in (170 cm)", whichever unit was chosen first.
-function heightText(cm, unit) {
-  const { ft, inch } = cmToFeetInches(cm);
-  const feet = `${ft} ft ${inch} in`;
-  return unit === 'ftin' ? `${feet} (${formatCm(cm)})` : `${formatCm(cm)} (${feet})`;
-}
-
-// BMI from kg and cm, 1 decimal, with its standard band.
-function bmiInfo(kg, cm) {
+export function bmiOf(kg, cm) {
   const m = cm / 100;
-  const bmi = Math.round((kg / (m * m)) * 10) / 10;
-  let band = 'Obese';
-  if (bmi < 18.5) band = 'Underweight';
-  else if (bmi < 25) band = 'Healthy';
-  else if (bmi < 30) band = 'Overweight';
-  return { bmi, band };
+  return round1(kg / (m * m));
+}
+const bandOf = (bmi) => BANDS.find(([, lo, hi]) => bmi >= lo && bmi < hi) || BANDS[3];
+
+async function loadAll() {
+  const [settings, entries] = await Promise.all([getSettings('weight', DEFAULTS), listAll('weight')]);
+  entries.sort((a, b) => a.date.localeCompare(b.date));
+  return { s: { ...DEFAULTS, ...settings }, entries };
 }
 
-// Average of the weights logged in the 7 days ending on `date` (null if none).
 function sevenDayAverage(byDate, date) {
   const values = dateRange(addDays(date, -6), date).map((d) => byDate[d]).filter((v) => v != null);
-  if (!values.length) return null;
-  return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+  return values.length ? round1(values.reduce((a, b) => a + b, 0) / values.length) : null;
 }
 
-// "📉 −2.4 kg since 25 Oct 2026" from the first and latest weights in the view.
-function changeText(dates, byDate) {
-  const logged = dates.filter((d) => byDate[d] != null);
-  if (logged.length < 2) return 'Log a few more days to see your change ✨';
-  const first = logged[0];
-  const diff = Math.round((byDate[logged[logged.length - 1]] - byDate[first]) * 10) / 10;
-  if (diff === 0) return `➖ No change since ${formatDate(first)}`;
-  return diff < 0
-    ? `📉 −${formatKg(-diff)} since ${formatDate(first)}`
-    : `📈 +${formatKg(diff)} since ${formatDate(first)}`;
+/** Saves a weigh-in (one per day: replaces that day's). */
+async function saveWeight(date, kg, tags) {
+  const [existing] = await listByDate('weight', date);
+  if (existing) await update('weight', existing.id, { weightKg: kg, tags });
+  else await add('weight', { date, weightKg: kg, tags });
+  floatXp(10);
+  cheer(await quip('weight'));
+  bias('framing');
+  document.dispatchEvent(new CustomEvent('weightchange'));
 }
 
-// Reads a typed weight. Gives back { kg } rounded to 1 decimal, or { error }.
-function parseKg(text) {
-  const clean = String(text).trim().replace(',', '.');
-  const kg = Number(clean);
-  if (!clean || !Number.isFinite(kg)) return { error: 'Type your weight in kg, e.g. 72.4' };
-  if (kg < MIN_KG || kg > MAX_KG) return { error: `Please enter a weight between ${MIN_KG} and ${MAX_KG} kg.` };
-  return { kg: Math.round(kg * 10) / 10 };
-}
-
-function weightField(value = '') {
-  return input({
-    label: "Today's weight (kg)",
-    name: 'weightKg',
-    type: 'number',
-    inputmode: 'decimal',
-    min: MIN_KG,
-    max: MAX_KG,
-    step: 0.1,
-    value,
-    placeholder: 'e.g. 72.4',
-  });
-}
-
-export async function render(root) {
-  const listBox = el('div');
-  let editingId = null; // the entry whose row is open for editing
-  let settings = await getSettings('weight', DEFAULTS);
-  let latestEntries = [];
-
-  // BMI & goal (WGT-3): worked out on screen from the weights and the saved height/goal.
-  const bmiLine = el('div', { className: 'progress-stats__amount' });
-  const bmiNote = el('p', { className: 'progress-note' });
-  const goalLine = el('div', { className: 'progress-stats__amount' });
-  const goalBar = progressBar({ label: 'Progress toward goal weight' });
-  const goalNote = el('p', { className: 'progress-note' });
-
-  function refreshBmiGoal(entries) {
-    // entries are newest first; the first-ever weight is the starting point.
-    const latest = entries[0];
-    const first = entries[entries.length - 1];
-    const { heightCm, goalKg } = settings;
-
-    if (!heightCm) {
-      bmiLine.textContent = '';
-      bmiLine.hidden = true;
-      bmiNote.textContent = 'Add your height in ⚙️ Settings → 📏 Height & weight to see your BMI ✨';
-    } else if (!latest) {
-      bmiLine.hidden = true;
-      bmiNote.textContent = 'Log a weight above to see your BMI.';
-    } else {
-      const { bmi, band } = bmiInfo(latest.weightKg, heightCm);
-      bmiLine.hidden = false;
-      bmiLine.textContent = `BMI ${formatNumber(bmi, 1)} · ${band}`;
-      bmiNote.textContent = `From ${formatKg(latest.weightKg)} and ${heightText(heightCm, settings.heightUnit)}. `
-        + 'Healthy is 18.5 to 24.9. BMI is only a rough guide.';
-    }
-
-    goalBar.hidden = true;
-    goalLine.hidden = true;
-    if (!goalKg) {
-      goalNote.textContent = 'Set a goal weight below to see your progress 🎯';
-      return;
-    }
-    if (!latest) {
-      goalNote.textContent = `Goal: ${formatKg(goalKg)}. Log a weight above to start.`;
-      return;
-    }
-    const start = Number(first.weightKg);
-    const now = Number(latest.weightKg);
-    const losing = goalKg < start;
-    const left = Math.round(Math.abs(now - goalKg) * 10) / 10;
-    const reached = losing ? now <= goalKg : now >= goalKg;
-    const totalChange = Math.abs(start - goalKg);
-    const madeChange = losing ? start - now : now - start;
-    const percent = reached ? 100 : Math.max(0, Math.round((madeChange / totalChange) * 100));
-
-    goalLine.hidden = false;
-    goalBar.hidden = false;
-    goalBar.set(percent, 100);
-    goalLine.textContent = reached ? 'Goal reached! 🎉' : `${formatKg(left)} to go · ${percent}%`;
-    goalNote.textContent = `Goal ${formatKg(goalKg)} · started at ${formatKg(start)} on ${formatDate(first.date)}`
-      + ` · now ${formatKg(now)}`;
-  }
-
-  // My goal form (WGT-3). Height is set in ⚙️ Settings → 📏 Height & weight.
-  const goalField = input({
-    label: 'Goal weight (kg)', name: 'goalKg', type: 'number', inputmode: 'decimal',
-    min: MIN_KG, max: MAX_KG, step: 0.1, placeholder: 'e.g. 68',
-  });
-  const settingsNote = el('p', { className: 'progress-note' });
-
-  function showSettings() {
-    goalField.input.value = settings.goalKg ? String(settings.goalKg) : '';
-    settingsNote.textContent = settings.goalKg
-      ? `Saved: Goal ${formatKg(settings.goalKg)}. Leave the box empty to clear it.`
-      : 'Optional. Your height (for BMI) is in ⚙️ Settings.';
-  }
-
-  goalField.input.addEventListener('input', () => goalField.setError(''));
-
-  const settingsForm = el('form', { className: 'stack', novalidate: true }, [
-    goalField,
-    button({ label: 'Save goal', variant: 'primary', type: 'submit', block: true }),
-    settingsNote,
+/** BMI gauge with a pointer for the current BMI (and a small mark for the target). */
+function gauge(bmi, targetBmi) {
+  const pos = (b) => `${Math.max(0, Math.min(100, ((b - 15) / (40 - 15)) * 100))}%`;
+  return el('div', { className: 'bmi-gauge', role: 'img', 'aria-label': `BMI ${bmi}, ${bandOf(bmi)[0]}` }, [
+    el('div', { className: 'bmi-gauge__bar' }, BANDS.map(([name, lo, hi, cls]) => el('span', {
+      className: `bmi-gauge__band bmi--${cls}`, style: `flex:${Math.min(hi, 40) - Math.max(lo, 15)}`, title: name,
+    }))),
+    el('span', { className: 'bmi-gauge__pointer', style: `left:${pos(bmi)}` }, [el('i'), el('b', { text: formatNumber(bmi, 1) })]),
+    targetBmi ? el('span', { className: 'bmi-gauge__target', style: `left:${pos(targetBmi)}`, title: `Target BMI ${targetBmi}` }) : null,
+    el('div', { className: 'bmi-gauge__labels' }, BANDS.map(([name]) => el('span', { text: name }))),
   ]);
+}
 
-  settingsForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const goalText = goalField.input.value.trim();
-    const goal = goalText ? parseKg(goalText) : { kg: null };
-    goalField.setError(goal.error ? goal.error.replace('your weight', 'your goal weight') : '');
-    if (goal.error) return;
-    settings = await saveSettings('weight', { goalKg: goal.kg });
-    showSettings();
-    refreshBmiGoal(latestEntries);
-    toast({ message: 'Goal saved 🎯' });
+// ---------- ⚖️ Log & BMI ----------
+async function logTab(box, redraw) {
+  const { s, entries } = await loadAll();
+  const unit = s.unit === 'lbs' ? 'lbs' : 'kg';
+  const last = entries[entries.length - 1];
+  let date = today();
+  let tags = [];
+  const anchor = stepper({
+    value: toUnit(last?.weightKg || 70, unit), steps: unit === 'lbs' ? [-1, -0.2, 0.2, 1] : [-0.5, -0.1, 0.1, 0.5],
+    min: toUnit(MIN_KG, unit), max: toUnit(MAX_KG, unit), decimals: 1, unit, label: 'Weight',
   });
-  showSettings();
-
-  // Today's log form
-  const todayField = weightField();
-  const saveBtn = button({ label: 'Save', icon: 'plus', variant: 'primary', type: 'submit', block: true });
-  const todayNote = el('p', { className: 'progress-note' });
-  const form = el('form', { className: 'stack', novalidate: true }, [todayField, saveBtn, todayNote]);
-  todayField.input.addEventListener('input', () => todayField.setError(''));
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const { kg, error } = parseKg(todayField.input.value);
-    if (error) {
-      todayField.setError(error);
-      return;
-    }
-    todayField.setError('');
-    const [existing] = await listByDate('weight', today());
-    if (existing) await update('weight', existing.id, { weightKg: kg });
-    else await add('weight', { date: today(), weightKg: kg });
-    await refresh();
+  const dateBox = input({ label: 'Date', type: 'date', value: date, max: today() });
+  dateBox.input.addEventListener('change', async () => {
+    date = dateBox.input.value || today();
+    const [onDay] = await listByDate('weight', date);
+    if (onDay) { anchor.value = toUnit(onDay.weightKg, unit); tagPills.value = onDay.tags || []; tags = onDay.tags || []; }
   });
-
-  function showToday(entry) {
-    todayField.input.value = entry ? String(entry.weightKg) : '';
-    saveBtn.querySelector('span:last-child').textContent = entry ? 'Update' : 'Save';
-    todayNote.textContent = entry
-      ? `Saved for today: ${formatKg(entry.weightKg)} ✨ Saving again replaces it.`
-      : 'One weight per day. Weighing at the same time each day works best.';
+  const tagPills = pills({ label: 'Context', multi: true, small: true, value: [], options: TAGS.map(([v, l]) => ({ value: v, label: l })), onChange: (v) => { tags = v; } });
+  const unitPills = pills({ label: 'Unit', small: true, value: unit, options: [{ value: 'kg', label: 'kg' }, { value: 'lbs', label: 'lbs' }], onChange: async (v) => { await saveSettings('weight', { unit: v }); redraw(); } });
+  const save = button({
+    label: 'Save weigh-in', variant: 'primary', block: true,
+    onClick: async () => {
+      const kg = fromUnit(anchor.value, unit);
+      if (kg < MIN_KG || kg > MAX_KG) { toast({ message: `Please enter a weight between ${MIN_KG} and ${MAX_KG} kg.` }); return; }
+      await saveWeight(date, kg, tags);
+    },
+  });
+  const parts = [card({
+    title: last ? `Last: ${wText(last.weightKg, unit)} · ${formatDate(last.date)}` : 'Your first weigh-in', module: 'weight',
+    children: [el('div', { className: 'stack' }, [unitPills, anchor, dateBox, el('p', { className: 'field__label', text: 'How was it? (optional, keeps the number calm)' }), tagPills, save])],
+  })];
+  if (last && s.heightCm) {
+    const bmi = bmiOf(last.weightKg, s.heightCm);
+    const targetBmi = s.goalKg ? bmiOf(s.goalKg, s.heightCm) : null;
+    const m = s.heightCm / 100;
+    const [band] = bandOf(bmi);
+    parts.push(card({
+      title: 'BMI', module: 'weight',
+      children: [el('div', { className: 'stack' }, [
+        el('div', { className: 'metric-row' }, [
+          el('div', { className: 'mini-card' }, [metric({ value: formatNumber(bmi, 1), label: 'Current BMI', sub: band })]),
+          el('div', { className: 'mini-card' }, [metric({ value: targetBmi ? formatNumber(targetBmi, 1) : '—', label: 'Target BMI', sub: targetBmi ? bandOf(targetBmi)[0] : 'Set a target' })]),
+        ]),
+        gauge(bmi, targetBmi),
+        el('p', { className: 'nudge', text: `🌿 Healthy range for ${formatCm(s.heightCm)}: ${wText(18.5 * m * m, unit)} – ${wText(24.9 * m * m, unit)} (BMI 18.5–24.9)` }),
+        el('p', { className: 'muted', text: 'BMI is a rough guide; muscle, age and build matter too.' }),
+      ])],
+    }));
+  } else if (!s.heightCm) {
+    parts.push(el('div', { className: 'nudge' }, [el('span', { text: '📏 Add your height in Target & Height to see your BMI and healthy range.' }), button({ label: 'Add height', variant: 'secondary', onClick: () => { location.hash = '#/weight/target'; } })]));
   }
+  const recent = [...entries].reverse().slice(0, 10);
+  parts.push(card({
+    title: 'Recent weigh-ins', module: 'weight',
+    children: [recent.length ? el('div', { className: 'stack' }, recent.map((e, i) => {
+      const prev = recent[i + 1];
+      const diff = prev ? round1(e.weightKg - prev.weightKg) : null;
+      return el('div', { className: 'list-item' }, [
+        el('div', { className: 'list-item__main' }, [
+          el('div', { className: 'list-item__title', text: `${wText(e.weightKg, unit)}${diff ? ` (${diff > 0 ? '+' : '−'}${wText(Math.abs(diff), unit)})` : ''}` }),
+          el('div', { className: 'list-item__subtitle', text: [formatDate(e.date), ...(e.tags || []).map((t) => TAGS.find(([v]) => v === t)?.[1])].filter(Boolean).join(' · ') }),
+        ]),
+        el('div', { className: 'list-item__actions' }, [
+          button({ icon: 'edit', variant: 'ghost', ariaLabel: `Change ${formatDate(e.date)}`, onClick: () => { dateBox.input.value = e.date; date = e.date; anchor.value = toUnit(e.weightKg, unit); tagPills.value = e.tags || []; tags = e.tags || []; window.scrollTo({ top: 0, behavior: 'smooth' }); } }),
+          button({
+            icon: 'trash', variant: 'ghost', ariaLabel: `Delete ${formatDate(e.date)}`,
+            onClick: async () => { const r = await remove('weight', e.id); redraw(); toast({ message: `Deleted ${formatDate(e.date)}`, actionLabel: 'Undo', onAction: async () => { await restore('weight', r); redraw(); } }); },
+          }),
+        ]),
+      ]);
+    })) : el('p', { className: 'muted', text: 'No weigh-ins yet. Your first one sets the anchor for 1-tap steps.' })],
+  }));
+  box.replaceChildren(...parts);
+}
 
-  // A row opened for editing: weight box with Save and Cancel.
-  function editRow(entry) {
-    const field = weightField(String(entry.weightKg));
-    field.querySelector('label').textContent = `Weight on ${formatDate(entry.date)} (kg)`;
-    field.input.addEventListener('input', () => field.setError(''));
-    const editForm = el('form', { className: 'stack', novalidate: true }, [
-      field,
-      el('div', { className: 'btn-row' }, [
-        button({ label: 'Cancel', variant: 'secondary', onClick: () => { editingId = null; refresh(); } }),
-        button({ label: 'Save', variant: 'primary', type: 'submit' }),
-      ]),
-    ]);
-    editForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const { kg, error } = parseKg(field.input.value);
-      if (error) {
-        field.setError(error);
-        return;
-      }
-      await update('weight', entry.id, { weightKg: kg });
-      editingId = null;
-      await refresh();
-    });
-    const row = el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [editForm])]);
-    queueMicrotask(() => field.input.focus());
-    return row;
-  }
-
-  // History (WGT-2): daily weight plus 7-day average, worked out on screen.
-  let historyDays = HISTORY_DAYS[0];
-  let chart = null;
+// ---------- 📈 History ----------
+async function historyTab(box) {
+  const { s, entries } = await loadAll();
+  const unit = s.unit === 'lbs' ? 'lbs' : 'kg';
+  const byDate = Object.fromEntries(entries.map((e) => [e.date, e.weightKg]));
+  let days = 30;
   const chartBox = el('div', { className: 'chart-box' });
-  const changeNote = el('p', { className: 'progress-note' });
-  const rangeButtons = HISTORY_DAYS.map((days) => {
-    const btn = button({
-      label: String(days),
-      variant: days === historyDays ? 'primary' : 'secondary',
-      ariaLabel: `Show the last ${days} days`,
-      onClick: async () => {
-        historyDays = days;
-        rangeButtons.forEach((b) => {
-          const on = b.dataset.days === String(days);
-          b.classList.toggle('btn--primary', on);
-          b.classList.toggle('btn--secondary', !on);
-          b.setAttribute('aria-pressed', String(on));
-        });
-        await refreshHistory(await listAll('weight'));
-      },
-    });
-    btn.dataset.days = String(days);
-    btn.setAttribute('aria-pressed', String(days === historyDays));
-    return btn;
-  });
-
-  async function refreshHistory(entries) {
-    const byDate = {};
-    for (const entry of entries) byDate[entry.date] = Number(entry.weightKg);
-    const dates = dateRange(addDays(today(), -(historyDays - 1)), today());
-    const values = dates.map((d) => (byDate[d] != null ? byDate[d] : null)); // no weight = gap
-    const average = dates.map((d) => sevenDayAverage(byDate, d));
+  const note = el('p', { className: 'progress-note' });
+  let chart = null;
+  async function paint() {
+    const dates = dateRange(addDays(today(), -(days - 1)), today());
+    const raw = dates.map((d) => (byDate[d] != null ? toUnit(byDate[d], unit) : null));
+    const avg = dates.map((d) => { const a = sevenDayAverage(byDate, d); return a == null ? null : toUnit(a, unit); });
     const config = {
-      labels: dates,
-      series: [
-        { label: 'Weight', values },
-        { label: '7-day average', values: average, style: 'average' },
-      ],
+      labels: dates, series: [{ label: '7-day average', values: avg }, { label: 'Weigh-ins', values: raw }],
+      goal: s.goalKg ? toUnit(s.goalKg, unit) : null, goalLabel: 'Target', format: (v) => `${formatNumber(v, 1)} ${unit}`,
     };
-    changeNote.textContent = changeText(dates, byDate);
-    if (!chartBox.isConnected) return;
     if (chart) (await chart).update(config);
+    else { chart = lineChart(chartBox, { module: 'weight', ...config, beginAtZero: false }); await chart; }
+    const logged = dates.filter((d) => byDate[d] != null);
+    if (logged.length < 2) note.textContent = 'Log a few more days to see your trend ✨';
     else {
-      // Keep the promise so quick taps never draw a second chart.
-      chart = lineChart(chartBox, { module: 'weight', ...config, format: (v) => formatKg(v) });
-      await chart;
+      const a = sevenDayAverage(byDate, logged[logged.length - 1]);
+      const b = sevenDayAverage(byDate, logged[0]);
+      const diff = round1(a - b);
+      note.textContent = diff === 0 ? `➖ Steady since ${formatDate(logged[0])}` : `${diff < 0 ? '📉' : '📈'} 7-day average ${diff < 0 ? '−' : '+'}${wText(Math.abs(diff), unit)} since ${formatDate(logged[0])}`;
     }
   }
+  const range = pills({ label: 'Days', small: true, value: 30, options: [30, 90, 365].map((d) => ({ value: d, label: `${d} days` })), onChange: (v) => { days = Number(v); paint(); } });
+  box.replaceChildren(card({
+    title: '7-day smooth average', module: 'weight',
+    children: [el('div', { className: 'stack' }, [range, chartBox, note, el('p', { className: 'muted', text: 'Daily weight jumps with water and food. The smooth line is the real story.' })])],
+  }));
+  await paint();
+}
 
-  async function refresh() {
-    const entries = await listAll('weight');
-    entries.sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
-    showToday(entries.find((entry) => entry.date === today()));
-    latestEntries = entries;
-    refreshBmiGoal(entries);
-    await refreshHistory(entries);
-    if (!entries.length) {
-      listBox.replaceChildren(emptyState({
-        emoji: '⚖️',
-        title: 'No weights yet',
-        text: "Type today's weight above to start.",
-      }));
-      return;
-    }
-    listBox.replaceChildren(list(entries.map((entry) => (entry.id === editingId ? editRow(entry) : listItem({
-      title: formatKg(entry.weightKg),
-      subtitle: entry.date === today() ? `Today · ${formatDate(entry.date)}` : formatDate(entry.date),
-      actions: [
-        button({
-          icon: 'edit',
-          variant: 'ghost',
-          ariaLabel: `Edit ${formatKg(entry.weightKg)} on ${formatDate(entry.date)}`,
-          onClick: () => { editingId = entry.id; refresh(); },
-        }),
-        button({
-          icon: 'trash',
-          variant: 'ghost',
-          ariaLabel: `Delete ${formatKg(entry.weightKg)} on ${formatDate(entry.date)}`,
-          onClick: () => deleteEntry(entry),
-        }),
-      ],
-    })))));
-  }
-
-  async function deleteEntry(entry) {
-    const removed = await remove('weight', entry.id);
-    if (editingId === entry.id) editingId = null;
-    await refresh();
-    if (!removed) return;
-    toast({
-      message: `Deleted ${formatKg(removed.weightKg)}`,
-      actionLabel: 'Undo',
-      onAction: async () => {
-        // One per day: if that day got a new weight meanwhile, keep the new one.
-        const [sameDay] = await listByDate('weight', removed.date);
-        if (sameDay) {
-          toast({ message: `${formatDate(removed.date)} already has a new weight` });
-          return;
-        }
-        await restore('weight', removed);
-        if (listBox.isConnected) await refresh();
+// ---------- 🎯 Target & Height ----------
+async function targetTab(box, redraw) {
+  const { s, entries } = await loadAll();
+  const unit = s.unit === 'lbs' ? 'lbs' : 'kg';
+  const last = entries[entries.length - 1];
+  const parts = [];
+  // Height in cm or ft/in, kept in sync.
+  let hUnit = s.heightUnit === 'ftin' ? 'ftin' : 'cm';
+  const cmBox = input({ label: 'Height (cm)', type: 'number', inputmode: 'decimal', value: s.heightCm ? String(s.heightCm) : '', placeholder: 'e.g. 165' });
+  const fi = s.heightCm ? cmToFeetInches(s.heightCm) : { ft: '', inch: '' };
+  const ftBox = input({ label: 'Feet', type: 'number', inputmode: 'numeric', value: String(fi.ft), placeholder: '5' });
+  const inBox = input({ label: 'Inches', type: 'number', inputmode: 'numeric', value: String(fi.inch), placeholder: '5' });
+  const ftRow = el('div', { className: 'field-grid' }, [ftBox, inBox]);
+  const syncFromCm = () => { const cm = Number(cmBox.input.value); if (cm > 0) { const x = cmToFeetInches(cm); ftBox.input.value = x.ft; inBox.input.value = x.inch; } };
+  const syncFromFt = () => { const cm = (Number(ftBox.input.value) * 12 + Number(inBox.input.value || 0)) * CM_PER_INCH; if (cm > 0) cmBox.input.value = String(Math.round(cm)); };
+  cmBox.input.addEventListener('input', syncFromCm);
+  ftBox.input.addEventListener('input', syncFromFt);
+  inBox.input.addEventListener('input', syncFromFt);
+  const showUnit = () => { cmBox.hidden = hUnit !== 'cm'; ftRow.hidden = hUnit !== 'ftin'; };
+  showUnit();
+  parts.push(card({
+    title: 'Height', module: 'weight',
+    children: [el('div', { className: 'stack' }, [
+      pills({ label: 'Height unit', small: true, value: hUnit, options: [{ value: 'cm', label: 'cm' }, { value: 'ftin', label: 'ft / in' }], onChange: (v) => { hUnit = v; showUnit(); } }),
+      cmBox, ftRow,
+      button({
+        label: 'Save height', variant: 'primary',
+        onClick: async () => {
+          const cm = Math.round(Number(cmBox.input.value) * 10) / 10;
+          if (!(cm >= 80 && cm <= 250)) { toast({ message: 'Please enter a height between 80 and 250 cm.' }); return; }
+          await saveSettings('weight', { heightCm: cm, heightUnit: hUnit });
+          toast({ message: `Height saved: ${formatCm(cm)}` });
+          redraw();
+        },
+      }),
+    ])],
+  }));
+  // Target weight
+  const goal = stepper({ value: toUnit(s.goalKg || last?.weightKg || 65, unit), steps: unit === 'lbs' ? [-2, -0.5, 0.5, 2] : [-1, -0.5, 0.5, 1], min: toUnit(MIN_KG, unit), max: toUnit(MAX_KG, unit), decimals: 1, unit, label: 'Target weight' });
+  const targetParts = [goal, button({
+    label: 'Save target', variant: 'primary',
+    onClick: async () => {
+      const kg = fromUnit(goal.value, unit);
+      await saveSettings('weight', { goalKg: kg, startKg: last?.weightKg ?? kg });
+      toast({ message: `Target set: ${wText(kg, unit)} 🎯` });
+      redraw();
+    },
+  })];
+  if (s.goalKg && last) {
+    const start = s.startKg ?? entries[0].weightKg;
+    const total = Math.abs(start - s.goalKg);
+    const done = Math.abs(start - last.weightKg);
+    const dir = s.goalKg < start - 0.2 ? 'lose' : s.goalKg > start + 0.2 ? 'gain' : 'keep';
+    const left = round1(Math.abs(last.weightKg - s.goalKg));
+    // Pace: change in the 7-day average over the last 4 weeks.
+    const byDate = Object.fromEntries(entries.map((e) => [e.date, e.weightKg]));
+    const nowAvg = sevenDayAverage(byDate, last.date);
+    const thenEntry = entries.find((e) => daysBetween(e.date, last.date) <= 28);
+    const thenAvg = thenEntry ? sevenDayAverage(byDate, thenEntry.date) : null;
+    const weeks = thenEntry ? Math.max(1, daysBetween(thenEntry.date, last.date) / 7) : 0;
+    const pace = thenAvg != null && weeks ? round1((nowAvg - thenAvg) / weeks) : null;
+    const goodDir = pace && ((dir === 'lose' && pace < 0) || (dir === 'gain' && pace > 0));
+    const eta = goodDir && left ? Math.ceil(left / Math.abs(pace)) : null;
+    targetParts.unshift(
+      statPill(dir === 'lose' ? '📉 Weight loss goal' : dir === 'gain' ? '💪 Muscle / weight gain goal' : '⚖️ Maintenance goal', { module: 'weight' }),
+      el('p', { className: 'target__big', text: left <= 0.2 ? '🎉 You\'re at your target!' : `${wText(left, unit)} to go` }),
+      progressBar({ value: dir === 'keep' ? 1 : Math.min(done, total), max: dir === 'keep' ? 1 : Math.max(total, 0.1), label: 'Progress to target' }),
+      el('p', { className: 'muted', text: `${wText(start, unit)} → ${wText(last.weightKg, unit)} → ${wText(s.goalKg, unit)}${pace != null ? ` · pace ${pace > 0 ? '+' : pace < 0 ? '−' : ''}${wText(Math.abs(pace), unit)}/week` : ''}${eta ? ` · about ${eta} week${eta === 1 ? '' : 's'} to go` : ''}` }),
+    );
+    const preset = dir === 'lose' ? 'cut' : dir === 'gain' ? 'muscle' : 'balanced';
+    targetParts.push(button({
+      label: `🍱 Auto-Sync Food Targets (${PRESETS[preset].label})`, variant: 'secondary', block: true,
+      onClick: async () => {
+        const t = await applyPreset(preset);
+        cheer(`🍱 Food targets set: ${formatNumber(t.kcal)} kcal, ${t.proteinG} g protein`);
+        bias('fogg');
       },
-    });
+    }));
   }
+  parts.push(card({ title: 'Target weight', module: 'weight', children: [el('div', { className: 'stack' }, targetParts)] }));
+  box.replaceChildren(...parts);
+}
 
-  root.append(el('div', { className: 'mod-weight stack' }, [
-    card({ title: 'Log weight', module: 'weight', children: [form] }),
-    card({ title: 'BMI & goal', module: 'weight', children: [el('div', { className: 'stack' }, [
-      el('div', {}, [bmiLine, bmiNote]),
-      el('div', { className: 'stack' }, [goalLine, goalBar, goalNote]),
-    ])] }),
-    card({ title: 'Entries', children: [listBox] }),
-    card({ title: 'History', module: 'weight', children: [el('div', { className: 'stack' }, [
-      el('div', { className: 'stack' }, [
-        el('p', { className: 'progress-note', text: 'Days to show' }),
-        el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Days to show' }, rangeButtons),
-      ]),
-      chartBox,
-      changeNote,
-    ])] }),
-    card({ title: 'My goal', module: 'weight', children: [settingsForm] }),
-  ]));
+// ---------- ➕ Weigh-in composer ----------
+export async function composer() {
+  const { s, entries } = await loadAll();
+  const unit = s.unit === 'lbs' ? 'lbs' : 'kg';
+  const last = entries[entries.length - 1];
+  const sheet = bottomSheet({ title: '⚖️ Weigh-in', module: 'weight' });
+  let tags = [];
+  const anchor = stepper({ value: toUnit(last?.weightKg || 70, unit), steps: unit === 'lbs' ? [-1, -0.2, 0.2, 1] : [-0.5, -0.1, 0.1, 0.5], min: toUnit(MIN_KG, unit), max: toUnit(MAX_KG, unit), decimals: 1, unit, label: 'Weight' });
+  sheet.body.append(
+    last ? el('p', { className: 'muted', text: `Last: ${wText(last.weightKg, unit)} on ${formatDate(last.date)}` }) : null,
+    anchor,
+    pills({ label: 'Context', multi: true, small: true, value: [], options: TAGS.map(([v, l]) => ({ value: v, label: l })), onChange: (v) => { tags = v; } }),
+    button({ label: 'Save today', variant: 'primary', block: true, onClick: async () => { await saveWeight(today(), fromUnit(anchor.value, unit), tags); sheet.close(); } }),
+  );
+  sheet.open();
+}
 
-  await refresh();
+export async function render(root, { path = [] } = {}) {
+  const tab = TABS.some((t) => t.key === path[0]) ? path[0] : 'log';
+  const box = el('div', { className: 'stack' });
+  let current = tab;
+  const draw = async (key) => {
+    current = key;
+    if (key === 'history') await historyTab(box);
+    else if (key === 'target') await targetTab(box, () => draw('target'));
+    else await logTab(box, () => draw('log'));
+  };
+  const bar = subTabs({ tabs: TABS, active: tab, label: 'Weight sections', onChange: (key) => { history.replaceState(null, '', `#/weight${key === 'log' ? '' : `/${key}`}`); draw(key); } });
+  root.append(el('div', { className: 'mod-weight stack' }, [bar, box]));
+  const onChange = () => { if (!bar.isConnected) { document.removeEventListener('weightchange', onChange); return; } draw(current); };
+  document.addEventListener('weightchange', onChange);
+  await draw(tab);
 }

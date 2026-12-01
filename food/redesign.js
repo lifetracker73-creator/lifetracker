@@ -13,6 +13,7 @@ import { today, yesterday, addDays, nowTime, currentHour, formatDate, formatTime
 import { formatNumber, formatMoney } from '../core/format.js';
 import { quip, cheer, floatXp, bias, confetti } from '../core/fx.js';
 import { gaps, dayFacts, GYM_BONUS } from '../core/synergy.js';
+import { PRESETS, presetFor, applyPreset } from '../core/foodtargets.js';
 import {
   NUTRIENTS, MICROS, nutrientsFor, recipeAsFood, isBlank, round, MEALS, mealForHour, DEFAULT_TARGETS, foodFields, foodTitle,
 } from './index.js';
@@ -35,11 +36,6 @@ const STARTER_SUPPS = [
   { id: 'creatine', emoji: '💪', name: 'Creatine 3 g', micros: {} },
   { id: 'whey', emoji: '🥤', name: 'Whey scoop', micros: { calciumMg: 120 }, proteinG: 24, kcal: 120 },
 ];
-export const PRESETS = {
-  cut: { label: '🔥 Lean Cut', kcalPerKg: 25, proteinPerKg: 1.6, fallback: 1700 },
-  balanced: { label: '⚖️ Balanced', kcalPerKg: 30, proteinPerKg: 1.2, fallback: 2000 },
-  muscle: { label: '💪 Muscle', kcalPerKg: 35, proteinPerKg: 1.8, fallback: 2500 },
-};
 
 const num = (v) => (isBlank(v) ? 0 : Number(v) || 0);
 const sum = (rows, key) => rows.reduce((s, e) => s + num(e[key]), 0);
@@ -420,26 +416,6 @@ export async function historyExtras() {
 }
 
 // ---------- 🎯 Goals ----------
-export async function presetFor(key) {
-  const p = PRESETS[key] || PRESETS.balanced;
-  const latest = (await listAll('weight').catch(() => [])).sort((a, b) => b.date.localeCompare(a.date))[0];
-  const kg = num(latest?.weightKg);
-  const kcal = kg ? Math.round((kg * p.kcalPerKg) / 50) * 50 : p.fallback;
-  const proteinG = kg ? Math.round(kg * p.proteinPerKg) : Math.round(kcal * 0.2 / 4);
-  const fatG = Math.round((kcal * 0.27) / 9);
-  const carbsG = Math.max(0, Math.round((kcal - proteinG * 4 - fatG * 9) / 4));
-  return { kcal, proteinG, carbsG, fatG, fibreG: 30, kg };
-}
-
-/** Apply a preset to the Food targets (used by Goals and by ⚖️ Weight's Auto-Sync). */
-export async function applyPreset(key) {
-  const s = await foodSettings();
-  const t = await presetFor(key);
-  const { kg, ...macros } = t;
-  await saveSettings('food', { targets: { ...(s.targets || {}), ...macros }, preset: key });
-  return t;
-}
-
 export async function goalsExtras(redraw) {
   const s = await foodSettings();
   const previews = await Promise.all(Object.keys(PRESETS).map(async (k) => [k, await presetFor(k)]));

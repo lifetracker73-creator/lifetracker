@@ -2799,3 +2799,20 @@ a.btn { text-decoration: none; }
 .doc-summary { margin: 0; padding: var(--space-3); border-radius: 16px; background: var(--color-surface-2); font: inherit; font-size: var(--font-size-xs); white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .pill-row { display: flex; align-items: center; gap: var(--space-2); }
 .pill-row .micro-win { flex: 1; }
+
+/* ═══════════════ WGT-R1 / WGT-R2: ⚖️ Weight ═══════════════ */
+.bmi-gauge { position: relative; padding: 30px 0 4px; }
+.bmi-gauge__bar { display: flex; height: 14px; border-radius: var(--radius-full); overflow: hidden; }
+.bmi-gauge__band { display: block; height: 100%; }
+.bmi--under { background: #9fd3f5; }
+.bmi--healthy { background: #7fd6a7; }
+.bmi--over { background: #f7c873; }
+.bmi--obese { background: #f39b8f; }
+.bmi-gauge__pointer { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; transition: left 600ms ease; }
+.bmi-gauge__pointer b { order: -1; padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-text); color: var(--color-bg); font-size: var(--font-size-xs); }
+.bmi-gauge__pointer i { width: 3px; height: 26px; margin-top: 2px; border-radius: 2px; background: var(--color-text); }
+.bmi-gauge__target { position: absolute; top: 28px; width: 12px; height: 12px; margin-left: -6px; border: 3px solid var(--color-surface); border-radius: 50%; background: var(--ink-weight); }
+.bmi-gauge__labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.66rem; font-weight: 800; color: var(--color-text-muted); }
+.target__big { margin: 0; font-size: var(--font-size-xl); font-weight: 900; }
+/* Anything switched off with the hidden attribute really disappears, whatever its layout. */
+[hidden] { display: none !important; }
