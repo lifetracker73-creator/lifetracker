@@ -787,11 +787,92 @@ turned ON (OFF by default). Excel sheet "Cycle" only when its 📊 switch is ON 
 
 ---
 
+## REDESIGN: cozy 13-space redesign (planned 1 Dec 2026)
+Visual and interaction reference: `lifetracker_full_interactive_prototype.html` (laptop only, never uploaded).
+The full wish list is the "Master product & UI/UX redesign prompt" from 1 Dec 2026; this section is how it is built.
+
+**Decisions (1 Dec 2026)**
+- The look is rebuilt in our own CSS (no Tailwind, no internet). The font stays Nunito (saved locally).
+- Colours follow the prototype (CLAUDE.md updated): cream canvas `#FFFBF7`, white cards, charcoal text.
+  Lavender: home, sleep, philosophy. Sky blue: water. Peach/coral: food, gym. Mint/emerald: money, tasks, weight.
+  Beige/amber: skincare. Rose/blush: medical, period. Lime/sage: reading. Teal: find out.
+- Nothing already built is lost. Features the prototype doesn't show stay and move into the new layout
+  (Find Out's Life in weeks and Screen time, Period day log, reminders and doctor export, Google Sync,
+  themes and fonts, backup, privacy switches). "Your time = your money" moves into Money → Tools → ⚡ Reality.
+- Still IndexedDB through `core/storage.js` only (the prototype's localStorage is not copied).
+  Every new field is optional with a safe default; new drawers come with a storage migration; existing
+  entries are never rewritten. Each unit lists its data changes in PROGRESS.md before building.
+- Numbers that can be worked out (XP, level, streaks, scores, Reality maths, aura colours) are calculated on
+  screen, not stored. Only choices are stored (Grace Shield days, humor mode, Low-Battery days, etc.).
+- SKN-6, SKN-7, PRIV-3 and PRIV-4 are built after the redesign, in the new look.
+- Not copied: anything that needs the internet or an outside service. Voice input uses the phone's own speech
+  feature only where it works offline-friendly; otherwise the sample phrases and typing are used.
+
+**Shared pieces (build first)**
+| Code | Unit |
+|---|---|
+| RD-1 | New look: colour tokens for all 13 spaces, cream canvas, white rounded cards, soft shadows, Cozy Night mode (works with the existing appearance settings), sub-tab pills, chips, steppers, sliders, bottom sheet and "Optional details ▾" drawer in `core/ui.js` |
+| RD-2 | App shell: 5-tab bottom bar (🏠 Home, 🧭 Spaces, morphing ➕, 📊 Insights, 🍄 Me), header with "[emoji] [Space] ▾" switcher sheet and 💬 Dump button. Replaces More panel and "Customise menu" (old menu setting kept, unused). Old links keep working |
+| RD-3 | Morphing ➕ button: colour and label follow the space (+ Log, + Drink, + Meal, + Spend…); opens that space's quick composer sheet. Spaces whose composer comes later open their current add form |
+| RD-4 | 🧭 Spaces hub: live search, 3 groups (Daily Core, Body & Care, Mind & Growth), every tile with a live status pill |
+| RD-5 | 🍄 Me tab: XP and level bar (worked out from what you log), streak with 🛡️ Grace Shields, Cozy Night toggle, humor vibe (🎬 Sitcom Wit / 🌿 Soft & Calm), "Show live bias toasts", and all existing settings, backup, export, sync and appearance moved in |
+| RD-6 | Humor engine (never the same line twice in a row), toast system, confetti, mushroom buddy moods (sleeping, glowing, hyped, cozy, calm) and tappable speech bubble |
+| RD-7 | Home: story rings + full-screen story quick-log (tap left/right), filter chips, Today cards with long-press quick reactions |
+| RD-8 | 🪫 Low-Battery mode: quiet Home, Grace Shield for today, 4-7-8 breathing orb, 3 gentle micro-wins |
+| RD-9 | 🔮 Day Aura (animated canvas from what you logged today) and 🧾 Life Receipt (thermal receipt animation, persona stamp, barcode, copy summary) |
+| RD-10 | 💬 Text your day: chat-style sheet, simple offline sentence reader for water, food, money, gym, skincare, reading, meds, tasks, sleep, philosophy; toggle pills; logs all at once with combo toast |
+| RD-11 | 📊 Insights tab: 4-pillar Readiness/Synergy score (food, water, gym, sleep), gap cards with 1-tap fix buttons, cross-space links summary |
+
+**Cross-space links (built inside the space units below)**
+- Medical visit with an amount ↔ a linked Money expense (Health & Gym), kept in step on edit/delete, "💸 In Money ↗" badge.
+- Skincare product price/lasts ↔ Money purchase on add and "🔄 Refill", and daily cost into ⚡ Reality.
+- Gym workout → Food targets (+220 kcal, +20 g protein, if switched on) and Water (+500 ml boost).
+- Weight → "🍱 Auto-Sync Food Targets". Saved recipe cooked → "Sweep to Savings Jar" card.
+
+**Spaces (in this order)**
+| Code | Unit |
+|---|---|
+| WTR-R1 | 💧 Today: wave orb, 25/50/75/100% checkpoints, 1-tap vessel grid, drink types with hydration %, custom pour, + Drink sheet (save new vessel) |
+| WTR-R2 | 💧 History (7-day summary, tappable chart, filters, +1 / Log today, Undo) and Daily Goals (presets, slider, context boosts, morning/afternoon/evening split, vessel customiser) |
+| FOOD-R1 | 🍱 Today: calories, Calorie Quality Score, macro bars, meal slot and portion chips, recipes strip, Same as yesterday, Undo, synergy nudge; 3-mode + Meal |
+| FOOD-R2 | 🍱 Micros: vitamins, minerals, supplements and custom micros; whole-food vs supplement stacked bars; supplement checklist; biggest gaps |
+| FOOD-R3 | 🍱 Recipes: food library builder with custom micronutrients, recipe combiner with ±0.5× steppers and live totals |
+| FOOD-R4 | 🍱 History (calories / quality chart, tap a day, Log today) and Goals (Lean Cut / Balanced / Muscle, sliders, micro targets, Gym auto-sync) |
+| MON-R1 | 💸 Today: Safe to Spend Today, savings rate, month left, usual spends, ₹0 No-Spend Day with streak, joy tags; 3-mode + Spend (expense, income, freeze buy) |
+| MON-R2 | 💸 History (chart with no-spend days, worth-it vs impulse, filters, Log today) and Budgets (category envelopes with sliders, bills & subscriptions radar with Pay) |
+| MON-R3 | 💸 Savings: jars with top-ups, 48-hour Impulse Cool-Off Vault, "Resisted! Move to Jar" |
+| MON-R4 | 💸 Tools → ⚡ Reality: daily/hourly income and spend, all cycles (monthly, 28-day, LPG, multi-year, skincare, variable), Solo/Couple/Family/Flatmates, Consumption share vs Earner burden, Freedom Clock, time-price converter, editable breakdown. Takes over Find Out's "Your time = your money" data |
+| MON-R5 | 💸 Tools → 🤝 Split (Equal with checkboxes, Exact, %, Shares; fewest transfers; Settle) and 🔄 IOU (lent / borrowed, part payments, Settle all, 💬 Ping copy) in the new look, keeping existing groups and loans |
+| MON-R6 | 💸 Tools → 📊 Export: From/To and presets, choose parts, live preview, Excel, CSV, Copy for Google Sheets |
+| SLP-R1 | 😴 Tonight: 1-tap Bed/Awake with time windows and "Log anyway", wake-up cut-off auto-close with Edit, 📅 Log date & time composer (quality, factor tags), edit/delete any night |
+| SLP-R2 | 😴 Naps (live timer, presets, late-nap heads-up), History (night + nap stacked chart, goal line, Sleep Bank), Goal & Rules |
+| MED-R1 | 🩺 Visit composer: who chips (+ custom), doctor with recent chips, blood test Yes/No and test tags, amount ↔ Money link, date, notes, photo/PDF with preview |
+| MED-R2 | 🩺 Visits (search, person/type filters, sort, Edit, 🔁 Follow-up, Delete with linked expense) and Insights (frequency, 6-month chart, family spend, doctors, blood-test share, copy doctor summary) |
+| MED-R3 | 🩺 Pill Box: daily medicine checklist, Take all, add/edit schedule |
+| WGT-R1 | ⚖️ Log & BMI: anchored ±0.5/±0.1 stepper, kg/lbs, context tags, date picker, BMI and target BMI, colour gauge, healthy range |
+| WGT-R2 | ⚖️ History (7-day smooth average, raw points, target line) and Target & Height (cm or ft/in, goal bar, weekly pace ETA, Auto-Sync Food Targets) |
+| GYM-R1 | 🏋️ Live Workout: pre-filled last weight/reps, 1 tap per set, 60 s rest bar (+15 s / Skip), PR confetti, Finish & Save with Food/Water links |
+| GYM-R2 | 🏋️ Build Week (split templates, Mon–Sun planner, Load into Live Workout) and Activities (8 kinds, duration, intensity, calorie estimate) |
+| GYM-R3 | 🏋️ Insights: weekly goals with bars, 7-day minutes/volume chart, past sessions with Repeat, PR Trophy Cabinet |
+| SKN-R1 | 🧴 Today (AM/PM, Complete all, skin mood bar) and Shelf (+ Product presets, pill toggles, price and lasts, PAO drawer, ₹/day and work-minutes/day, Refill → Money, feeds Reality) |
+| SKN-R2 | 🧴 Insights (calm cards: water, food, gym, sleep, routine) and Photos (3-column grid) |
+| PER-R1 | 🌸 Cycle: countdown ring, Period started / ended, Next period, Ovulation est. (−14 d), cycle span, optional chips. Existing day log, reminders and doctor export kept |
+| PER-R2 | 🌸 Forecast (month calendar, tap to mark, next 4 cycles) and History (list, edit/delete, + Log past period, Auto-avg / Manual with steppers) |
+| TSK-R1 | ✅ Eat-the-frog card, Pomodoro (25/15/5), priority pills, quick task presets |
+| RDG-R1 | 📚 Current book hero, page slider, reading timer, streak, quote cards |
+| FO-R1 | ⏳ 7-day N=1 experiments (hypothesis, daily verdict) and Curiosity Queue; Life in weeks and Screen time kept as tabs |
+| PHIL-R1 | ⚫ Philosophy space (`philosophy/`): rotating thought starters, quick reflections, Tenets deck; builder's note kept |
+| RD-12 | Final check: every space at 360px and desktop, light and dark, offline, all cross-space links, exports; fix what's found |
+
+---
+
 ## Suggested build order
 CORE-1 → CORE-2 → CORE-3 → CORE-4 → CORE-5 → WTR-1 → SHEETS-SYNC → WTR-2 → CORE-6 → WTR-3 → WGT-1…3 →
 SLP-1…2 → MON-1…6 → TSK-1…2 → CORE-9 → TSK-3…4 → RDG-1…4 → FOOD-1…6 → MED-1…6 →
 CORE-7 → CORE-8 → HOME-1 → HOME-SUMMARY → GYM-1…7 → REF-1…7 → GYM-8…10 → GYM-11…15 → FO-0…10 → FOOD-7…12 →
-PRIV-1 → PRIV-2 → SKN-1…5 → PER-1…6 → SKN-6 → SKN-7 → PRIV-3 → PRIV-4
+PRIV-1 → PRIV-2 → SKN-1…5 → PER-1…6 →
+REDESIGN: RD-1…11 → WTR-R1…2 → FOOD-R1…4 → MON-R1…6 → SLP-R1…2 → MED-R1…3 → WGT-R1…2 → GYM-R1…3 →
+SKN-R1…2 → PER-R1…2 → TSK-R1 → RDG-R1 → FO-R1 → PHIL-R1 → RD-12 → SKN-6 → SKN-7 → PRIV-3 → PRIV-4
 
 ---
 

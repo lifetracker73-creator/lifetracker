@@ -2443,3 +2443,10 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - The real Print screen couldn't be opened in the test browser; the print look was checked by switching on the print
   rules. Try "Save as PDF" once on your phone.
 - Not yet hidden by the PIN lock (PRIV-3).
+
+## Plan change (1 Dec 2026): 🎨 cozy 13-space redesign
+- New plan written in SPEC.md → "REDESIGN" (units RD-1…12 and the -R units for every space), using
+  `lifetracker_full_interactive_prototype.html` as the look-and-feel reference. Nothing built yet.
+- Decided: look rebuilt in our own CSS, Nunito kept, prototype colours (CLAUDE.md updated), every existing
+  feature kept and moved into the new layout, SKN-6 / SKN-7 / PRIV-3 / PRIV-4 after the redesign.
+- No code or saved data changed.

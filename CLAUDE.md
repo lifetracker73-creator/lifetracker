@@ -23,9 +23,13 @@ Before any work, read SPEC.md (features and unit codes) and PROGRESS.md (what's 
 ## Design
 - Mobile-first: design for a 360px-wide phone first, then let it scale up.
 - Cute, soft and friendly, with one consistent style:
-  - Soft pastel colours. Each module has its own pastel accent (water baby blue, sleep lavender,
-    weight mint, food peach, money butter yellow, tasks pink, reading sage, medical log rose).
+  - Soft pastel colours on a warm cream canvas (#FFFBF7) with white cards (REDESIGN, 1 Dec 2026).
+    Each space has its own pastel accent: lavender (home, sleep, philosophy), sky blue (water),
+    peach/coral (food, gym), mint/emerald (money, tasks, weight), beige/amber (skincare),
+    rose/blush (medical log, period), lime/sage (reading), teal (find out).
     A module screen adds the class `mod-<module>` to its root to use its accent.
+  - Visual reference for the redesign: `lifetracker_full_interactive_prototype.html` (laptop only).
+    Copy its look in our own CSS; never its internet links (Tailwind, Google Fonts).
   - Extra-rounded cards, pill-shaped buttons, soft gentle shadows instead of hard lines or borders.
   - Friendly rounded font (Nunito, saved locally in `core/fonts/`, with rounded system fallbacks).
   - Module emoji on headings: 💧 water, 😴 sleep, ⚖️ weight, 🍱 food, 💸 money, ✅ tasks,
@@ -43,6 +47,7 @@ index.html  manifest.webmanifest  sw.js  icons/
 core/     storage.js dates.js format.js ui.js router.js charts.js notify.js sync.js settings.js styles.css vendor/ fonts/
 google-apps-script/   Code.gs appsscript.json   (pasted into Google by hand; never contains secrets)
 water/  sleep/  weight/  food/  money/  tasks/  reading/  medical/
+gym/  skincare/  period/  findout/  philosophy/ (philosophy/ added in PHIL-R1)
 ```
 - Each module folder has `index.js` (its screens). Add `module.css` only if really needed.
 - Modules may import from `core/`, never from each other.
