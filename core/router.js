@@ -66,7 +66,10 @@ export function startRouter({ outlet, home, onChange, screens = {} }) {
     } catch (err) {
       console.error(err);
       outlet.replaceChildren(emptyState({ emoji: '😿', title: 'Something went wrong', text: 'Please try again.' }));
+      return;
     }
+    // RD-3: tell the ➕ button the screen is drawn (it may want to open the add form on it).
+    if (ticket === latest) document.dispatchEvent(new CustomEvent('screenready', { detail: name || 'home' }));
   }
 
   window.addEventListener('hashchange', show);

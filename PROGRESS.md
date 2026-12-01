@@ -2450,3 +2450,67 @@ Asked for after RDG-2 (not a separate unit in SPEC.md; the book details there we
 - Decided: look rebuilt in our own CSS, Nunito kept, prototype colours (CLAUDE.md updated), every existing
   feature kept and moved into the new layout, SKN-6 / SKN-7 / PRIV-3 / PRIV-4 after the redesign.
 - No code or saved data changed.
+
+## RD-1 to RD-11: 🎨 New look, new shell, Home, Me and Insights (1 Dec 2026)
+**Built**
+- **RD-1 New look:** cream canvas, white extra-round cards, warm soft shadows, prototype pastels for all 13 spaces
+  (plus a strong colour per space for rings and the ➕ button), Cozy Night colours. New shared pieces in `core/ui.js`:
+  sub-tab pills, pill toggles (instead of dropdowns), −/+ steppers, sliders, "Optional details ▾" drawers,
+  slide-up sheets, progress rings, status pills, big metrics, a tappable bar chart (stacked bars, dashed goal line)
+  and long-press.
+- **RD-2 Shell:** 5-tab bottom bar (🏠 Home, 🧭 Spaces, ➕, 📊 Insights, 🍄 Me). Inside a space the title bar shows
+  ← back and "[emoji] Name ▾" (tap to jump to any space). 💬 Dump and ☀️/🌙 are always in the title bar, with
+  "Lifetracker 🔥 streak" on the main tabs. The ☰ More panel and the ⚙️ button are gone; "#/settings" opens 🍄 Me.
+  ⚫ Philosophy is now a space (still the builder's note until PHIL-R1).
+- **RD-3 Morphing ➕:** takes the space's colour and words (+ Drink, + Meal, + Spend…). On Home it opens a 2-tap
+  "Quick log" sheet. Until a space gets its own quick composer, ➕ opens and focuses that space's add form.
+- **RD-4 🧭 Spaces:** search box (understands words like "spend" or "pill"), Daily Core / Body & Care / Mind & Growth,
+  live status pill on each tile (e.g. "500 ml / 3 L", "₹0 today", "1/2 routines").
+- **RD-5 🍄 Me:** level and XP bar (10 XP per thing logged, 200 XP a level, worked out, not stored), 🔥 streak,
+  🛡️ Grace Shields (start with 1; every 7 days in a row earns one, up to 3; a missed day is protected automatically,
+  and 🪫 Low-Battery days always count), XP today, 🧾 Life Receipt, Cozy Night, humor vibe, bias toasts,
+  🎙️ voice typing (off), then all the old settings. "Customise menu" is now "Order of spaces" (Home card order).
+- **RD-6:** humor engine with 🎬 Sitcom Wit / 🌿 Soft & Calm lines that never repeat twice in a row (remembered even
+  after closing the app), cheer toasts at the top, confetti, "+XP" floats, 🧠 bias toasts.
+- **RD-7 Home:** ⚡ Peak / 🌿 Cozy / 🪫 Low Battery, greeting with XP bar, buddy with mood (sleeping, glowing, hyped,
+  cozy, calm) and a tappable quote bubble, pulsing "💬 Text your day" bar, 7 story rings (Glow, Water, Food, Tasks,
+  Gym, Sleep, Money) that open full-screen stories with 1-tap logging (tap the edges to move), the 😴 Bed/Awake card,
+  🔮 Day Aura, filter chips and the Today cards. Hold (or right-click) a card for quick actions: +250/+500 ml,
+  Electrolyte, ₹100 Tea, No-Spend, Same as yesterday, 20 min nap, Quick 30 min workout. Cozy shows only Daily Core.
+  The old rings/mini-chart summary card and the module tiles left Home (🧭 Spaces replaces them).
+- **RD-8 🪫 Low Battery:** a quiet sanctuary with a gentle line, Grace Shield for today, 4-7-8 breathing orb
+  (4 rounds) and 3 tiny wins (a glass of water logs 250 ml).
+- **RD-9:** 🔮 Day Aura canvas (a glowing colour for each space logged today, brighter with more logs) with a persona
+  stamp, and the 🧾 Life Receipt (printer slot, sliding zig-zag paper, timestamped logs, XP, streak, stamp, barcode,
+  📋 Copy / share story card).
+- **RD-10 💬 Text your day:** sample sentences, a chat-style box, a simple offline reader that finds water, drinks,
+  food, spending, income, gym/activities, skincare, reading pages, medicines/supplements, tasks, naps, "going to bed",
+  weight and feelings; each shows as a pill you can switch off; logs all at once with an "Nx MULTI-SPACE COMBO" cheer,
+  confetti and bonus XP (5 per space). 🎙️ Voice: a demo phrase unless voice typing is switched on in Me.
+- **RD-11 📊 Insights:** Readiness / Synergy score (food, water, movement, sleep, 25 each), gap cards with 1-tap fixes
+  (sweat deficit +500 ml, protein recovery, hydration pace, short night, late meals × sleep), 7-day stacked score
+  chart, spaces logged this week, and the live links between spaces (Gym → Food switch, Gym → Water, Medical → Money,
+  Skincare → Money & Reality, Weight → Food).
+
+**Saved data (please read)**
+- Storage upgrade to version 12: new **empty** drawers only — naps, incomes, savingsJars, frozenBuys, meds, medDoses,
+  suppDoses, readingSessions, quotes, experiments, curiosity, thoughts. Nothing existing is changed or moved.
+  On Google they go into the "Other" tab with a Type column, so your Sheet's tabs and columns stay the same.
+- ⚫ Philosophy (thoughts) starts **OFF** for Google Sheets and Excel, like the Period tracker (switch it on in
+  🍄 Me → 🔒 Privacy). An older backup restored later gets the same.
+- New optional fields: water `drink` (water / electrolyte / tea / coffee; old entries count as water), expense `time`
+  and `linkedSource` (for expenses made by Medical / Skincare), food log `fromDump`.
+- New settings rows (never synced): `me` (shields, protected days, Low-Battery days, energy, tiny wins, bonus XP,
+  no-spend days) and `humor` (vibe, bias toasts, voice typing, last joke used).
+- Expenses from Home or the brain dump may create a missing category (Transport, Health & Gym…); if 💸 Money was never
+  opened, its 8 starter categories are saved first, as Money itself would.
+
+**Files:** new `core/spaces.js composer.js fx.js xp.js me.js synergy.js insights.js moneylink.js homefeed.js aura.js
+braindump.js`, `philosophy/index.js`; changed `index.html core/ui.js styles.css storage.js sync.js settings.js
+router.js home.js buddy.js backup.js .gitignore sw.js` (CACHE_VERSION 43).
+Checked at 375px in light and dark on a blank test copy with fake data: welcome, all 5 tabs, switcher, Spaces search,
+➕ colours, Insights, Me, a 5-space combo, receipt, stories, Low Battery, no errors.
+
+**Known issues**
+- Spaces still show their old screens inside the new shell until their -R units are built.
+- 🎙️ voice typing depends on the phone; where it isn't available the mic adds a demo phrase.

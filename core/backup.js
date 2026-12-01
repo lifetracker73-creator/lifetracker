@@ -153,7 +153,7 @@ export function backupCard() {
         const leftOut = (await excelOffSections()).map((key) => modules[key]?.label || key);
         const skipped = leftOut.length ? ` Left out (📊 switched off in Privacy): ${leftOut.join(', ')}.` : '';
         if (!tabs.length) {
-          message.textContent = 'Every section is switched off for Excel in Settings → 🔒 Privacy, so there\'s nothing to export.';
+          message.textContent = 'Every section is switched off for Excel in 🍄 Me → 🔒 Privacy, so there\'s nothing to export.';
           return;
         }
         const name = `lifetracker-all-data-${today()}.xlsx`;

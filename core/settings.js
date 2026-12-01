@@ -1,10 +1,10 @@
 // ⚙️ Settings screen: your name, height & weight (BMI) and "Customise menu" (CORE-8), Appearance,
 // Google Sync (SHEETS-SYNC), Notifications (CORE-9) and Backup (CORE-7).
-import { card, button, input, el, toast, modules, icons } from './ui.js';
+import { card, button, input, el, toast, modules } from './ui.js';
 import { getSettings, saveSettings, list, listByDate, add, update } from './storage.js';
 import { today, formatDate } from './dates.js';
 import { formatKg } from './format.js';
-import { getMenu, saveMenu, resetMenu, BAR_SIZE } from './menu.js';
+import { getMenu, saveMenu, resetMenu } from './menu.js';
 import {
   getConfig, connect, syncEverything, onStatus, SECTIONS, sheetOffSections, setSectionSheet, uploadSection,
   excelOffSections, setSectionExcel,
@@ -128,14 +128,8 @@ async function bodyCard() {
   return card({ title: '📏 Height & weight', children: [form] });
 }
 
-// The same ☰ (three lines) icon as the bottom bar's More button, to sit inside text and buttons.
-function moreIcon() {
-  const span = el('span', { className: 'more-icon', 'aria-hidden': 'true' });
-  span.innerHTML = icons.menu;
-  return span;
-}
 
-// 🧭 Customise menu: pick 4 modules for the bottom bar; ↑/↓ also sets the home card order.
+// 🧭 Order of spaces (was "Customise menu"): ↑/↓ sets the home card order.
 async function menuCard() {
   let menu = await getMenu();
   const rows = el('ol', { className: 'menu-list' });
@@ -154,51 +148,21 @@ async function menuCard() {
       rows.children[i + by]?.querySelector(by < 0 ? '.menu-up' : '.menu-down')?.focus();
     });
   }
-  // Swap: tap one module's place button, then one from the other group; they trade places.
-  // The bar always keeps exactly 4.
-  let swapFrom = null;
-  function pick(key) {
-    const on = menu.bar.includes(key);
-    if (swapFrom === null) {
-      swapFrom = key;
-      draw();
-      return;
-    }
-    if (swapFrom === key) { swapFrom = null; draw(); return; }
-    const fromOn = menu.bar.includes(swapFrom);
-    if (fromOn === on) { swapFrom = key; draw(); return; }
-    const [barKey, moreKey] = fromOn ? [swapFrom, key] : [key, swapFrom];
-    swapFrom = null;
-    change({ ...menu, bar: [...menu.bar.filter((k) => k !== barKey), moreKey] },
-      `${modules[moreKey].emoji} ${modules[moreKey].label} is on the bottom bar`);
-  }
+  // RD-2: the bottom bar is now fixed (Home, Spaces, ➕, Insights, Me), so only the order is chosen here.
+  // The old "bar" choice stays saved in the menu row but is no longer used.
   function draw() {
-    const picking = swapFrom !== null;
-    const pickingOn = picking && menu.bar.includes(swapFrom);
-    note.replaceChildren(...(!picking
-      ? ['Tap a module\'s place button to swap it between the bottom bar and More.']
-      : pickingOn
-        ? ['Now tap a ', moreIcon(), ` More module to put it on the bar instead of ${modules[swapFrom].label}.`]
-        : [`Now tap a ⭐ Bar module to swap with ${modules[swapFrom].label}.`]));
+    note.textContent = 'The ↑/↓ arrows set the order of the cards and tiles on Home.';
     rows.replaceChildren(...menu.order.map((key, i) => {
-      const on = menu.bar.includes(key);
-      const place = el('button', {
-        type: 'button',
-        className: `btn ${swapFrom === key ? 'btn--primary' : 'btn--secondary'} menu-place`,
-        'aria-pressed': String(swapFrom === key),
-        'aria-label': `${modules[key].label}: ${on ? 'on the bottom bar' : 'in More'}. Tap to swap.`,
-        onClick: () => pick(key),
-      }, on ? [el('span', { text: '⭐ Bar' })] : [moreIcon(), el('span', { text: 'More' })]);
       const up = button({ label: '↑', variant: 'ghost', ariaLabel: `Move ${modules[key].label} up`, disabled: i === 0, onClick: () => move(i, -1) });
       const down = button({ label: '↓', variant: 'ghost', ariaLabel: `Move ${modules[key].label} down`, disabled: i === menu.order.length - 1, onClick: () => move(i, 1) });
       up.classList.add('menu-up', 'menu-arrow');
       down.classList.add('menu-down', 'menu-arrow');
-      return el('li', { className: `menu-row mod-${key}${on ? ' is-on' : ''}` }, [
+      return el('li', { className: `menu-row mod-${key}` }, [
         el('span', { className: 'menu-row__name' }, [
           el('span', { 'aria-hidden': 'true', text: modules[key].emoji }),
           el('span', { text: modules[key].label }),
         ]),
-        place, up, down,
+        up, down,
       ]);
     }));
   }
@@ -208,13 +172,11 @@ async function menuCard() {
     label: 'Reset to default',
     variant: 'secondary',
     block: true,
-    onClick: () => { swapFrom = null; resetMenu().then((m) => { menu = m; draw(); toast({ message: 'Menu is back to Water, Food, Money, Tasks' }); }); },
+    onClick: () => { resetMenu().then((m) => { menu = m; draw(); toast({ message: 'Order of spaces is back to the start' }); }); },
   });
   return card({
-    title: '🧭 Customise menu',
+    title: '🧭 Order of spaces',
     children: [
-      el('p', { className: 'muted' }, ['🏠 Home is always first and ', moreIcon(), ` More always last. ${BAR_SIZE} modules sit on the bottom bar; the rest are in More. The ↑/↓ arrows set the order on the bar, in More and on the home screen.`]),
-      note,
       // Same gap above "Reset to default" as between the other parts of Settings.
       el('div', { className: 'stack' }, [rows, reset]),
     ],

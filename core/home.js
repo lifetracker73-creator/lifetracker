@@ -531,7 +531,7 @@ export function readingBanner() {
 }
 
 // A short live number for each module tile ('' = nothing to show yet).
-const TILE_STATS = {
+export const TILE_STATS = {
   async water(day) {
     const ml = (await listByDate('water', day)).reduce((s, e) => s + (Number(e.amountMl) || 0), 0);
     return ml ? `${formatMl(ml)} today` : '';

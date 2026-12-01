@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fff8f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c1a24" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fffbf7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#13111c" media="(prefers-color-scheme: dark)">
   <title>Lifetracker</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -25,38 +25,39 @@
   </script>
 </head>
 <body>
-  <!-- App shell (CORE-3): title bar, screen area, bottom menu bar and the "More" panel. -->
+  <!-- App shell (CORE-3, REDESIGN RD-2): title bar with the space switcher, screen area,
+       5-tab bottom bar with the morphing ➕ button in the middle. -->
   <header class="app-header">
     <div class="app-header__inner">
-      <span id="screen-badge"></span>
-      <h1 id="screen-title" class="app-header__title" tabindex="-1">Lifetracker</h1>
+      <a id="hdr-back" class="hdr-btn hdr-back" href="#/spaces" aria-label="Back" hidden><span aria-hidden="true">←</span></a>
+      <h1 id="screen-heading" class="app-header__title" tabindex="-1">
+        <button id="space-switch" class="space-switch" type="button" aria-haspopup="dialog" aria-label="Switch space">
+          <span id="screen-badge"></span><span id="screen-title" class="space-switch__name">Lifetracker</span><span class="space-switch__chev" aria-hidden="true">▾</span>
+        </button>
+      </h1>
+      <a id="hdr-streak" class="hdr-streak" href="#/me" hidden></a>
+      <span class="hdr-spacer"></span>
       <button id="sync-status" class="sync-status" type="button" aria-haspopup="dialog" hidden></button>
+      <button id="dump-btn" class="hdr-pill" type="button" aria-haspopup="dialog" aria-label="Text your day">💬 Dump</button>
       <button id="mode-toggle" class="mode-toggle" type="button"></button>
-      <a id="settings-link" class="mode-toggle settings-link" href="#/settings" aria-label="Settings"><span aria-hidden="true">⚙️</span></a>
     </div>
   </header>
   <main id="app" class="page app-main"></main>
   <nav id="bottom-nav" class="bottom-nav" aria-label="Main menu"></nav>
-  <dialog id="more-sheet" class="sheet" aria-labelledby="more-title"></dialog>
   <dialog id="sync-sheet" class="sheet" aria-labelledby="sync-title"></dialog>
 
   <script type="module">
-    import { el, badge, button, card, modules, icons } from './core/ui.js';
+    import { el, badge, button, modules, icons } from './core/ui.js';
     import { startRouter } from './core/router.js';
     import { getSettings, askToKeepData } from './core/storage.js';
-    import { today, currentHour, formatDate, addDays } from './core/dates.js';
-    import { buddy, withName } from './core/buddy.js';
+    import { today } from './core/dates.js';
+    import { buddy } from './core/buddy.js';
     import { startSync, onStatus, syncNow } from './core/sync.js';
     import { startAppearance, setAppearance, isDark } from './core/appearance.js';
     import { getMenu } from './core/menu.js';
-    import { todaySection, summaryCard, readingBanner, fillTileStats, quickAdd, loggingStreak } from './core/home.js';
 
-    // 🍄 Things the buddy says when you tap it on Home (REFINE-2).
-    const BUDDY_LINES = [
-      'Hi hi! 👋', "You're doing great! 🌸", 'Sip some water? 💧', 'Proud of you ✨',
-      'One small step at a time 🐾', 'Take a deep breath 🍃', "Let's have a lovely day 🌈",
-    ];
-    let cheeredStreakOn = ''; // the day the streak hop was shown (only once a day while the app is open)
+    import { GROUPS, PLUS_LABEL, spaceTile } from './core/spaces.js';
+    import { openComposer } from './core/composer.js';
 
     // ☀️/🌙 button in the title bar: switches between light and dark.
     // (Settings → Appearance also has "Auto", colour themes and fonts.)
@@ -71,75 +72,74 @@
     paintModeToggle();
     startAppearance();
 
-    // Modules on the bottom bar; the rest sit in the "More" panel. Your choice from
-    // Settings → Customise menu (CORE-8); it also sets the order of the home tiles.
+    // Your order of spaces (Me → Order of spaces, CORE-8) sets the order of the home tiles and cards.
     let menu = await getMenu();
-    let moreModules = menu.order.filter((key) => !menu.bar.includes(key));
+    document.addEventListener('menuchange', (e) => { menu = e.detail; });
 
     const app = document.getElementById('app');
     const nav = document.getElementById('bottom-nav');
-    const sheet = document.getElementById('more-sheet');
+    const headingEl = document.getElementById('screen-heading');
     const titleEl = document.getElementById('screen-title');
     const badgeEl = document.getElementById('screen-badge');
+    const backEl = document.getElementById('hdr-back');
+    const switchEl = document.getElementById('space-switch');
 
-    // A big pastel tile that opens a module (home screen and "More" panel).
-    function tile(key) {
-      return el('a', { className: `tile mod-${key}`, href: `#/${key}` }, [
-        el('span', { className: 'tile__emoji', 'aria-hidden': 'true', text: modules[key].emoji }),
-        el('span', { className: 'tile__label', text: modules[key].label }),
-      ]);
-    }
 
-    // One button on the bottom bar.
-    function navItem({ key, emoji, label, href, onClick }) {
-      const attrs = { className: `nav-item${modules[key] ? ` mod-${key}` : ''}`, 'data-key': key };
-      const inner = [
-        el('span', { className: 'nav-item__emoji', 'aria-hidden': 'true', text: emoji }),
-        el('span', { text: label }),
-      ];
-      return href
-        ? el('a', { ...attrs, href }, inner)
-        : el('button', { ...attrs, type: 'button', 'aria-haspopup': 'dialog', onClick }, inner);
+    // 🧭 5-tab bottom bar (RD-2): Home, Spaces, morphing ➕, Insights, Me.
+    function iconSpan(name) {
+      const span = el('span', { className: 'nav-item__icon', 'aria-hidden': 'true' });
+      span.innerHTML = icons[name];
+      return span;
     }
+    function navItem(key, label, href, icon) {
+      return el('a', { className: 'nav-item', 'data-key': key, href }, [icon, el('span', { className: 'nav-item__label', text: label })]);
+    }
+    const meIcon = el('span', { className: 'nav-item__icon nav-item__me', 'aria-hidden': 'true' }, [buddy({ size: 30 })]);
+    const plusButton = el('button', {
+      className: 'fab-center mod-home', type: 'button', 'aria-label': 'Quick log',
+      onClick: () => openComposer(currentSpace || 'home'),
+    }, [iconSpan('plus')]);
+    const plusLabel = el('span', { className: 'fab-center__label', 'aria-hidden': 'true', text: PLUS_LABEL.home });
+    nav.append(el('div', { className: 'bottom-nav__inner' }, [
+      navItem('home', 'Home', '#/', iconSpan('home')),
+      navItem('spaces', 'Spaces', '#/spaces', iconSpan('grid')),
+      el('div', { className: 'fab-center__wrap' }, [plusButton, plusLabel]),
+      navItem('insights', 'Insights', '#/insights', iconSpan('chart')),
+      navItem('me', 'Me', '#/me', meIcon),
+    ]));
 
-    const moreButton = navItem({ key: 'more', emoji: '', label: 'More', onClick: () => sheet.showModal() });
-    // REFINE-7: a plain ☰ (three lines) icon in the text colour instead of an emoji.
-    moreButton.querySelector('.nav-item__emoji').innerHTML = icons.menu;
-    const moreGrid = el('div', { className: 'tile-grid' });
-    // 💭 Philosophy: always the last tile in More, with a simple dot as its icon.
-    const philosophyTile = el('a', { className: 'tile tile--philosophy', href: '#/philosophy' }, [
-      el('span', { className: 'tile__emoji', 'aria-hidden': 'true' }, [el('span', { className: 'philosophy-dot' })]),
-      el('span', { className: 'tile__label', text: 'Philosophy' }),
-    ]);
-    // Draws the bottom bar and the More panel's tiles from your menu.
-    function drawMenu() {
-      nav.replaceChildren(el('div', { className: 'bottom-nav__inner' }, [
-        navItem({ key: 'home', emoji: '🏠', label: 'Home', href: '#/' }),
-        ...menu.bar.map((key) => navItem({ key, emoji: modules[key].emoji, label: modules[key].label, href: `#/${key}` })),
-        moreButton,
-      ]));
-      moreGrid.replaceChildren(...moreModules.map(tile), philosophyTile);
+    // [emoji] [Space] ▾ switcher (RD-2): jump straight to any other space.
+    function openSwitcher() {
+      const sheet = el('dialog', { className: 'sheet sheet--cozy switcher', 'aria-label': 'Switch space' });
+      const close = () => sheet.close();
+      sheet.append(
+        el('div', { className: 'sheet__grab', 'aria-hidden': 'true' }),
+        el('div', { className: 'sheet__head' }, [
+          el('h2', { className: 'sheet__title', text: 'Jump to a space' }),
+          button({ icon: 'close', variant: 'ghost', ariaLabel: 'Close', onClick: close }),
+        ]),
+        ...GROUPS.map((g) => el('section', { className: 'switcher__group' }, [
+          el('h3', { className: 'eyebrow', text: g.label }),
+          el('div', { className: 'switcher__grid' }, g.spaces.map((k) => {
+            const t = spaceTile(k, { small: true });
+            if (k === currentSpace) t.classList.add('is-current');
+            return t;
+          })),
+        ])),
+      );
+      sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('.space-tile')) close(); });
+      sheet.addEventListener('close', () => sheet.remove());
+      document.body.append(sheet);
+      sheet.showModal();
     }
-    drawMenu();
-    // Changed in Settings → Customise menu: redraw at once.
-    document.addEventListener('menuchange', (e) => {
-      menu = e.detail;
-      moreModules = menu.order.filter((key) => !menu.bar.includes(key));
-      drawMenu();
-      highlight(currentScreen);
+    switchEl.addEventListener('click', openSwitcher);
+
+    // 💬 Dump (RD-10): "Text your day" from anywhere.
+    document.getElementById('dump-btn').addEventListener('click', () => {
+      import('./core/braindump.js').then((m) => m.openBrainDump()).catch((err) => console.error(err));
     });
-
-    // "More" panel: tap a tile, tap the ✕, tap outside, or press Back/Escape to close.
-    sheet.append(
-      el('div', { className: 'sheet__head' }, [
-        el('h2', { id: 'more-title', className: 'sheet__title', text: 'More' }),
-        button({ icon: 'close', variant: 'ghost', ariaLabel: 'Close', onClick: () => sheet.close() }),
-      ]),
-      moreGrid,
-    );
-    sheet.addEventListener('click', (e) => {
-      if (e.target === sheet || e.target.closest('.tile')) sheet.close();
-    });
+    // After a multi-space log, redraw the screen so new numbers show.
+    document.addEventListener('datachange', () => { if (!currentSpace) paintStreak(); });
 
     // Google Sync status icon (SHEETS-SYNC): ✅ synced / ⏳ X waiting / ⚠️ problem.
     // Tapping it explains in plain words, with "Try again" and "Settings" buttons.
@@ -156,8 +156,8 @@
       syncWhen,
       el('div', { className: 'btn-row' }, [
         button({ label: 'Try again', variant: 'primary', onClick: () => syncNow() }),
-        el('a', { className: 'btn btn--secondary', href: '#/settings', onClick: () => syncSheet.close() }, [
-          el('span', { text: 'Settings' }),
+        el('a', { className: 'btn btn--secondary', href: '#/me', onClick: () => syncSheet.close() }, [
+          el('span', { text: '🍄 Open Me' }),
         ]),
       ]),
     );
@@ -264,112 +264,62 @@
       } catch (err) {
         console.error(err);
       }
-      const hour = currentHour();
-      const [greeting, emoji] = hour >= 5 && hour < 12 ? ['Good morning', '☀️']
-        : hour >= 12 && hour < 17 ? ['Good afternoon', '🌤️']
-        : ['Good evening', '🌙'];
-
-      // 😴 "Going to bed" (from 10 pm) / "I'm awake" (from 6 am) card, from the sleep module.
+      // 🏠 RD-7: the new Home feed (energy switch, stories, aura, Today cards). The 😴 Bed / Awake card stays.
       const sleepSlot = el('div', { className: 'home-sleep' });
       import('./sleep/index.js')
         .then(({ homeCard }) => homeCard())
         .then((c) => sleepSlot.append(c))
         .catch((err) => console.error(err));
-
-      // Module tiles, each with a small live number (HOME-SUMMARY).
-      const tiles = el('div', { className: 'tile-grid' }, menu.order.map(tile));
-
-      // 🍄 Buddy (REFINE-2): sleepy at night or after "Going to bed"; tap it for a hop and a cute line.
-      const friend = buddy({ size: 72, mood: hour >= 22 || hour < 6 ? 'sleepy' : 'idle' });
-      const say = el('p', { className: 'home-buddy__say', 'aria-live': 'polite' });
-      let lineIndex = Math.floor(Math.random() * BUDDY_LINES.length);
-      const sleepy = () => friend.classList.contains('buddy--sleepy');
-      const buddyButton = el('button', {
-        className: 'home-buddy', type: 'button', 'aria-label': 'Say hi to your buddy',
-        onClick: () => {
-          friend.hop();
-          lineIndex = (lineIndex + 1) % BUDDY_LINES.length;
-          say.textContent = withName(sleepy() ? '{name}: Zzz… sweet dreams 🌙' : `{name} says: ${BUDDY_LINES[lineIndex]}`);
-        },
-      }, [friend]);
-      getSettings('sleep', { pendingBedTime: null })
-        .then((s) => { if (s.pendingBedTime) friend.setMood('sleepy'); })
-        .catch((err) => console.error(err));
-      const onSleep = (e) => {
-        if (!friend.isConnected) { document.removeEventListener('sleepchange', onSleep); return; }
-        friend.setMood(e.detail.sleeping || hour >= 22 || hour < 6 ? 'sleepy' : 'idle');
-      };
-      document.addEventListener('sleepchange', onSleep);
-      // 🔥 First Home visit of the day with a streak of 2+ days that includes today: a happy hop.
-      loggingStreak(today()).then(async (streak) => {
-        if (streak < 2 || cheeredStreakOn === today() || !friend.isConnected) return;
-        const logged = await loggingStreak(addDays(today(), -1));
-        if (streak <= logged) return; // nothing logged today yet
-        cheeredStreakOn = today();
-        friend.hop();
-        say.textContent = withName(`{name}: 🔥 ${streak} days in a row! Yay!`);
-      }).catch((err) => console.error(err));
-
-      root.append(
-        el('div', { className: 'home-greeting home-greeting--buddy' }, [
-          el('div', { className: 'home-greeting__words' }, [
-            el('h2', { className: 'home-greeting__title', text: `${greeting}${name ? `, ${name}` : ''} ${emoji}` }),
-            el('p', { className: 'muted home-greeting__date', text: formatDate(today(), { weekday: true }) }),
-            say,
-          ]),
-          buddyButton,
-        ]),
-        sleepSlot,
-        summaryCard(),
-        readingBanner(),
-        todaySection(menu.order),
-        tiles,
-        installSlot, // REFINE-8: at the very end of Home
-        quickAdd(menu.order),
-      );
-      fillTileStats(tiles);
+      const { renderHome } = await import('./core/homefeed.js');
+      await renderHome(root, { name, order: menu.order, installSlot, sleepCard: sleepSlot });
       updateInstallSlot();
     }
 
     // Before each screen: update the title bar and highlight the right menu button.
     let firstScreen = true;
-    function onChange(name) {
-      if (sheet.open) sheet.close();
-      const mod = modules[name] || {
-        settings: { emoji: '⚙️', label: 'Settings' },
-        philosophy: { emoji: '', label: 'Philosophy' },
-      }[name] || null;
-      titleEl.textContent = mod ? mod.label : 'Lifetracker';
-      // Philosophy shows no badge: its long one-word title needs the room on a narrow phone.
-      badgeEl.replaceChildren(modules[name] ? badge(name)
-        : mod && name !== 'philosophy' ? el('span', { className: 'badge', 'aria-hidden': 'true', text: mod.emoji }) : '');
-      document.title = mod ? `${mod.label} · Lifetracker` : 'Lifetracker';
-      highlight(name);
-      if (!firstScreen) titleEl.focus({ preventScroll: true });
-      firstScreen = false;
+    let currentSpace = null; // the space on screen, or null on Home / Spaces / Insights / Me
+    let lastTab = '';        // where ← goes back to from a space
+    const TABS = { home: 'Lifetracker', spaces: 'Spaces', insights: 'Insights', me: 'Me', settings: 'Me' };
+    const streakEl = document.getElementById('hdr-streak');
+    async function paintStreak() {
+      try {
+        const { streakInfo } = await import('./core/xp.js');
+        const { streak } = await streakInfo();
+        streakEl.textContent = `🔥 ${streak}`;
+        streakEl.title = `${streak}-day streak`;
+        streakEl.setAttribute('aria-label', `${streak}-day streak. Open Me`);
+        streakEl.hidden = false;
+      } catch (err) { console.error(err); }
     }
-
-    // Highlights the right menu button for a screen.
-    let currentScreen = '';
-    function highlight(name) {
-      currentScreen = name;
-      // Philosophy opens from the More panel, so ☰ More lights up there too.
-      const activeKey = moreModules.includes(name) || name === 'philosophy' ? 'more' : name;
-      // ⚙️ in the title bar looks "pressed" while you're on Settings.
-      const settingsLink = document.getElementById('settings-link');
-      settingsLink.classList.toggle('is-active', name === 'settings');
-      if (name === 'settings') settingsLink.setAttribute('aria-current', 'page');
-      else settingsLink.removeAttribute('aria-current');
+    function onChange(name) {
+      for (const d of document.querySelectorAll('dialog.switcher[open]')) d.close();
+      const isSpace = Boolean(modules[name]);
+      currentSpace = isSpace ? name : null;
+      if (!isSpace) lastTab = name === 'home' ? '' : name === 'settings' ? 'me' : name;
+      const label = isSpace ? modules[name].label : TABS[name] || 'Lifetracker';
+      // Top tabs show "Lifetracker 🔥 streak" (the screen has its own big title); spaces show "[emoji] Name ▾".
+      titleEl.textContent = isSpace ? label : 'Lifetracker';
+      badgeEl.replaceChildren(isSpace ? badge(name) : '');
+      if (!isSpace) paintStreak();
+      document.documentElement.classList.toggle('in-space', isSpace);
+      backEl.hidden = !isSpace;
+      backEl.setAttribute('href', `#/${lastTab}`);
+      switchEl.setAttribute('aria-label', isSpace ? `${label}: switch space` : 'Switch space');
+      document.title = name === 'home' ? 'Lifetracker' : `${label} · Lifetracker`;
+      // The ➕ button takes the space's colour and words (RD-3).
+      const key = isSpace ? name : 'home';
+      plusButton.className = `fab-center mod-${key}`;
+      plusLabel.textContent = PLUS_LABEL[key] || '+ Log';
+      plusButton.setAttribute('aria-label', `${(PLUS_LABEL[key] || '+ Log').replace('+ ', 'Add: ')}`);
+      const activeKey = isSpace ? 'spaces' : name === 'settings' ? 'me' : name;
       for (const item of nav.querySelectorAll('.nav-item')) {
         const active = item.dataset.key === activeKey;
         item.classList.toggle('is-active', active);
-        if (item.tagName === 'A') {
-          if (active) item.setAttribute('aria-current', 'page');
-          else item.removeAttribute('aria-current');
-        }
+        if (active) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
       }
-      // The "More" button takes the colour of the module it's showing.
-      moreButton.className = `nav-item${activeKey === 'more' ? ` is-active mod-${name}` : ''}`;
+      if (!firstScreen) headingEl.focus({ preventScroll: true });
+      firstScreen = false;
     }
 
     // 👋 First time on this phone: only the buddy, asking your name (and its own), then Home (REFINE-4).
@@ -390,8 +340,21 @@
 
     startRouter({
       outlet: app, home: homeScreen, onChange,
-      screens: { settings: () => import('./core/settings.js'), philosophy: () => import('./core/philosophy.js') },
+      screens: {
+        spaces: () => import('./core/spaces.js'),
+        insights: () => import('./core/insights.js'),
+        me: () => import('./core/me.js'),
+        settings: () => import('./core/me.js'), // old "#/settings" links now open 🍄 Me
+      },
     });
+
+    // 🛡️ Grace Shields (RD-5): a missed yesterday is protected by a shield; 7 days in a row earns one.
+    Promise.all([import('./core/xp.js'), import('./core/fx.js')]).then(async ([xp, fx]) => {
+      const result = await xp.checkShields();
+      if (result === 'used') fx.cheer(await fx.quip('shield'));
+      if (result === 'earned') fx.cheer('🛡️ 7 days in a row! You earned a Grace Shield.', { burst: true });
+      if (result) paintStreak();
+    }).catch((err) => console.error(err));
 
     // ⏰ Task reminders (TSK-3): checked while the app is open; missed ones show as a banner on opening.
     import('./tasks/index.js')

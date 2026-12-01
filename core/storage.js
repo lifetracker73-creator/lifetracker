@@ -41,7 +41,25 @@ export const STORES = {
   skinChecks:      { dateField: 'date' }, // SKN-1: 🧴 skin check (one per date)
   periods:         { dateField: 'startDate' }, // PER-1: 🌸 periods (start and end)
   periodDays:      { dateField: 'date' },      // PER-1: 🌸 day log (one per date; filled from PER-2)
+  // REDESIGN (migration 12, 1 Dec 2026)
+  naps:            { dateField: 'date' },      // 😴 evening naps
+  incomes:         { dateField: 'date' },      // 💰 money in (salary, freelance, refunds)
+  savingsJars:     { dateField: null },        // 🏺 savings jars
+  frozenBuys:      { dateField: 'date' },      // 🧊 48-hour impulse cool-off vault
+  meds:            { dateField: null },        // 💊 pill box medicines
+  medDoses:        { dateField: 'date' },      // 💊 a medicine ticked as taken
+  suppDoses:       { dateField: 'date' },      // 🍱 a supplement ticked as taken
+  readingSessions: { dateField: 'date' },      // 📚 reading timer sessions
+  quotes:          { dateField: 'date' },      // 📚 quote cards
+  experiments:     { dateField: 'startDate' }, // ⏳ 7-day N=1 experiments
+  curiosity:       { dateField: null },        // ⏳ curiosity queue
+  thoughts:        { dateField: 'date' },      // ⚫ reflections and tenets
 };
+const REDESIGN_STORES = [
+  ['naps', 'date'], ['incomes', 'date'], ['savingsJars', null], ['frozenBuys', 'date'], ['meds', null],
+  ['medDoses', 'date'], ['suppDoses', 'date'], ['readingSessions', 'date'], ['quotes', 'date'],
+  ['experiments', 'startDate'], ['curiosity', null], ['thoughts', 'date'],
+];
 // SKN-1: the 📸 skin photos drawer (`skinPhotos`) is made by migration 10 but is on purpose NOT in STORES,
 // so nothing in it can ever go into the outbox, the Sheet, Excel or a backup. SKN-7 decides how it's used.
 
@@ -173,12 +191,26 @@ const migrations = [
     const req = settings.get('privacy');
     req.onsuccess = () => { if (req.result) settings.put(periodStartsOff(req.result)); };
   },
+  // Version 12 (REDESIGN, 1 Dec 2026): add empty drawers for the new redesign features. Existing data is
+  // not touched. Naps, income, savings jars, the 48-hour cool-off vault, the pill box, supplements taken,
+  // reading sessions and quotes, Find Out experiments and curiosity queue, Philosophy thoughts.
+  // ⚫ Philosophy thoughts are personal: if privacy switches were already saved, Philosophy is added to
+  // the ☁️ and 📊 OFF lists (nothing of it goes to Google or Excel until you switch it on).
+  (db, tx) => {
+    for (const [name, dateField] of REDESIGN_STORES) {
+      const store = db.createObjectStore(name, { keyPath: 'id' });
+      if (dateField) store.createIndex('date', dateField);
+    }
+    const settings = tx.objectStore(SETTINGS);
+    const req = settings.get('privacy');
+    req.onsuccess = () => { if (req.result) settings.put(periodStartsOff(req.result, 'philosophy')); };
+  },
 ];
 
-// PER-1: a saved "privacy" settings row with the 🌸 Period tracker switched OFF for Google and Excel.
-// Used once by migration 11, and when restoring a backup made before the Period tracker existed.
-function periodStartsOff(row) {
-  const addOff = (names) => [...new Set([...(Array.isArray(names) ? names : []), 'period'])];
+// PER-1: a saved "privacy" settings row with the 🌸 Period tracker (or another section) switched OFF for
+// Google and Excel. Used by migrations 11 and 12, and when restoring an older backup.
+function periodStartsOff(row, key = 'period') {
+  const addOff = (names) => [...new Set([...(Array.isArray(names) ? names : []), key])];
   return { ...row, sheetOff: addOff(row.sheetOff), excelOff: addOff(row.excelOff) };
 }
 
@@ -627,7 +659,10 @@ export async function importAll(backup) {
   for (const row of backup.settings ?? []) {
     if (row.module === 'sync') continue;
     // PER-1: a backup from before the Period tracker: it starts OFF for Google and Excel, as on a new phone.
-    settingsStore.put(row.module === 'privacy' && backup.dbVersion < 11 ? periodStartsOff(row) : row);
+    let put = row.module === 'privacy' && backup.dbVersion < 11 ? periodStartsOff(row) : row;
+    // REDESIGN: a backup from before ⚫ Philosophy thoughts: they start OFF too.
+    if (row.module === 'privacy' && backup.dbVersion < 12) put = periodStartsOff(put, 'philosophy');
+    settingsStore.put(put);
   }
   if (sync) settingsStore.put(sync);
   const filesStore = tx.objectStore(FILES);

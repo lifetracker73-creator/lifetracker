@@ -270,6 +270,7 @@ const SCREEN_START = {
   findout: ['content', '{name} is curious with you ⏳'],
   skincare: ['content', '{name} is glowing with you 🧴'],
   period: ['content', '{name} is here for you 🌸'],
+  philosophy: ['calm', '{name} is thinking quietly with you ⚫'],
 };
 
 let active = null; // { module, friend, say, line }

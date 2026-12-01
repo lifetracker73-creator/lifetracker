@@ -46,6 +46,20 @@ const TABS = {
   skinChecks: ['Skincare', 'Skin check'],            // SKN-1 (filled from SKN-3)
   periods: ['Cycle', 'Period'],                      // PER-1 (only when its ☁️ switch is ON)
   periodDays: ['Cycle', 'Day log'],                  // PER-1 (filled from PER-2)
+  // REDESIGN (1 Dec 2026): new drawers share the "Other" tab (a Type column says which), so the Sheet's
+  // existing tabs and columns don't change.
+  naps: ['Other', 'Nap'],
+  incomes: ['Other', 'Income'],
+  savingsJars: ['Other', 'Savings jar'],
+  frozenBuys: ['Other', 'Cool-off item'],
+  meds: ['Other', 'Medicine'],
+  medDoses: ['Other', 'Medicine taken'],
+  suppDoses: ['Other', 'Supplement taken'],
+  readingSessions: ['Other', 'Reading session'],
+  quotes: ['Other', 'Quote'],
+  experiments: ['Other', 'Experiment'],
+  curiosity: ['Other', 'Curiosity'],
+  thoughts: ['Other', 'Thought'],
 };
 
 // SKN-1: 🧴 Skincare words for the Sheet and Excel.
@@ -308,22 +322,23 @@ export async function readableTabs() {
 // A new module adds its own line here.
 export const SECTIONS = {
   water: ['water'],
-  sleep: ['sleep'],
+  sleep: ['sleep', 'naps'],
   weight: ['weight'],
-  food: ['foodLog', 'foods', 'recipes'],
-  money: ['expenses', 'categories', 'splitGroups', 'splitItems', 'loans'],
+  food: ['foodLog', 'foods', 'recipes', 'suppDoses'],
+  money: ['expenses', 'categories', 'splitGroups', 'splitItems', 'loans', 'incomes', 'savingsJars', 'frozenBuys'],
   tasks: ['tasks'],
-  reading: ['books', 'checkins', 'reflections'],
-  medical: ['visits'],
+  reading: ['books', 'checkins', 'reflections', 'readingSessions', 'quotes'],
+  medical: ['visits', 'meds', 'medDoses'],
   gym: ['gymSessions', 'gymSets', 'gymExercises', 'gymRoutines'],
-  findout: ['findoutProfile', 'findoutExpenses', 'findoutScreen'],
+  findout: ['findoutProfile', 'findoutExpenses', 'findoutScreen', 'experiments', 'curiosity'],
   skincare: ['skinProducts', 'skinRoutines', 'skinChecks'], // SKN-1 (📸 skin photos are never synced)
   period: ['periods', 'periodDays'],                         // PER-1 (☁️ and 📊 start OFF)
+  philosophy: ['thoughts'],                                  // REDESIGN: ⚫ reflections and tenets
 };
 
 // Sections whose Google Sheet switch starts OFF. PER-1: an already-saved privacy row gets 'period'
 // added by storage migration 11, so the Period tracker starts OFF there too.
-const SHEET_OFF_DEFAULT = ['period'];
+const SHEET_OFF_DEFAULT = ['period', 'philosophy']; // REDESIGN: ⚫ thoughts are personal too
 
 /** Sections whose Google Sheet switch is OFF, e.g. ['medical']. Saved in the "privacy" settings row (never synced). */
 export async function sheetOffSections() {
@@ -359,7 +374,7 @@ export async function setSectionSheet(key, on) {
 // ---------- 📊 privacy: which sections go into "Export to Excel" (PRIV-2) ----------
 
 // Sections whose Excel switch starts OFF (PER-1: the Period tracker; see SHEET_OFF_DEFAULT).
-const EXCEL_OFF_DEFAULT = ['period'];
+const EXCEL_OFF_DEFAULT = ['period', 'philosophy'];
 
 /** Sections left out of "Export to Excel", e.g. ['medical']. Saved in the "privacy" settings row. */
 export async function excelOffSections() {
@@ -460,11 +475,11 @@ export async function connect(url, key) {
 
 // Plain-words explanations for each kind of problem.
 const MESSAGES = {
-  not_set_up: () => 'Google Sync isn\'t connected yet. Your entries are safe on this phone. Open Settings to connect.',
+  not_set_up: () => 'Google Sync isn\'t connected yet. Your entries are safe on this phone. Open 🍄 Me to connect.',
   offline: (n) => `You're offline. ${n} waiting ${n === 1 ? 'entry' : 'entries'} will be sent automatically when you're back online.`,
-  network: () => 'Couldn\'t reach your Google script. If your internet works, check the link in Settings. I\'ll keep trying.',
+  network: () => 'Couldn\'t reach your Google script. If your internet works, check the link in 🍄 Me → Google Sync. I\'ll keep trying.',
   bad_link: () => 'The Apps Script link isn\'t working. Check you copied the whole link, and that the script is deployed with "Who has access: Anyone".',
-  wrong_key: () => 'Google says the secret key is wrong. Check the key in Settings → Google Sync.',
+  wrong_key: () => 'Google says the secret key is wrong. Check the key in 🍄 Me → Google Sync.',
   rejected: (n, d) => `Google refused the entries as not valid${d ? ` (${d})` : ''}. They're safe on this phone. Ask Claude to look at it.`,
   busy: () => 'Google was busy. I\'ll try again in a moment.',
   google_error: (n, d) => `Google had a problem saving${d ? ` (${d})` : ''}. I'll try again soon.`,

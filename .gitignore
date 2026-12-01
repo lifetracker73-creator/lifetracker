@@ -48,6 +48,8 @@
 !/skincare/*.css
 !/period/*.js
 !/period/*.css
+!/philosophy/*.js
+!/philosophy/*.css
 
 # 3) Never upload these, even if they match an allowed rule above
 PRIVATE.md
