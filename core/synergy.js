@@ -154,3 +154,14 @@ export async function workoutToday(day = today()) {
   return (await listByDate('gymSessions', day)).length > 0;
 }
 
+
+/** Small inline nudge cards for one space (Sleep, Gym…), each with its 1-tap fix. */
+export async function nudgeCards(space, after) {
+  const { el, button } = await import('./ui.js');
+  const { cheer } = await import('./fx.js');
+  return (await gaps(today(), { only: space })).slice(0, 2).map((g) => el('div', { className: 'nudge' }, [
+    el('span', { className: 'nudge__emoji', 'aria-hidden': 'true', text: g.emoji }),
+    el('span', { className: 'nudge__text' }, [el('strong', { text: `${g.title}: ` }), g.text]),
+    g.fix ? button({ label: g.fix.label, variant: 'primary', onClick: async () => { await g.fix.run(); cheer(`✅ ${g.title}`); after?.(); } }) : null,
+  ]));
+}

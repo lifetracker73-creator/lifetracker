@@ -2772,3 +2772,14 @@ Check-ins from the slider may add `minutesRead`. Files: new `reading/redesign.js
 `curiosity`, reflections and tenets in `thoughts` (Philosophy starts OFF for Google Sheets and Excel); philosophy
 settings remember the last starter. Files: new `findout/redesign.js`; `findout/index.js`, `philosophy/index.js`
 (rewritten), `core/styles.css`, `sw.js`.
+
+## RD-12: Final check of the redesign (1 Dec 2026)
+- Every app file is in the offline list; all 60 code files load without errors; all 13 spaces have their own ➕ composer.
+- Every screen checked at 360px: no sideways scrolling (fixed the title bar, story rings and Today cards), every
+  button at least 44px (raised the small pills, tabs and buttons), dark mode looked at.
+- Synergy nudges now also show inside 😴 Sleep (Tonight) and 🏋️ Gym (Activities).
+- sw.js CACHE_VERSION 44.
+
+**Known issues / still to do**
+- Not yet checked on a real phone; please try the "How to test" steps.
+- SKN-6 (cycle-phase skin insights), SKN-7 (photo compare), PRIV-3 (PIN lock), PRIV-4 (discreet mode) are next in the plan.

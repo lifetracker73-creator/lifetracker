@@ -2957,3 +2957,23 @@ a.btn { text-decoration: none; }
 .tenet--1 { background: var(--accent-findout); }
 .tenet--2 { background: var(--accent-period); }
 .tenet--3 { background: var(--accent-reading); }
+/* RD-12: on very narrow phones the title may shrink and the sync icon drops its number (tap it for details). */
+@media (max-width: 380px) {
+  .app-header__title { flex-shrink: 1; min-width: 72px; }
+  .sync-status > span + span { display: none; }
+  .app-header .sync-status { padding: 0; width: var(--tap-min); }
+}
+/* RD-12: the story rings scroll inside their own row and never push the page sideways. */
+.story-row { width: calc(100% + 2 * var(--page-gutter)); max-width: 100vw; align-self: center; }
+.page > * { min-width: 0; max-width: 100%; }
+.page > .story-row { max-width: 100vw; }
+.home-chips { max-width: 100%; }
+.today-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) { .today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* RD-12: every tap target at least 44px (CLAUDE.md), however small it looks. */
+.subtab, .pills--small .pill, .energy__btn, .hdr-pill, .nudge .btn, .gap .btn, .link-row .btn, .bill .btn,
+.visit__actions .btn, .reality-row .btn, .curio .btn--secondary, .rest-bar .btn, .dump__mic, .dump__chip,
+.aura .btn--secondary, .week-day__more summary, .curio__tick, .stepper__btn, .combo-row .stepper__btn {
+  min-height: var(--tap-min);
+}
+.curio__tick { width: var(--tap-min); }

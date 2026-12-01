@@ -9,6 +9,7 @@ import { el, button, card, pills, stepper, bottomSheet, input, drawer, toast, ba
 import { add, remove, restore, listByDate, listByDateRange, getSettings } from '../core/storage.js';
 import { today, yesterday, addDays, nowTime, nowDateTime, formatDate, formatTime, formatDuration, dateRange, sleepMinutes } from '../core/dates.js';
 import { quip, cheer, floatXp, bias } from '../core/fx.js';
+import { nudgeCards } from '../core/synergy.js';
 import {
   DEFAULTS, checkNight, saveNight, saveSleepSettings, finishIfPastCutoff, bedNow, wakeNow, inBedWindow, cutoffAfter, minutesBetween,
 } from './index.js';
@@ -143,7 +144,7 @@ export async function tonightExtras(redraw) {
     );
   }
   big.append(button({ label: '📅 Log Date & Time', variant: 'secondary', block: true, onClick: () => nightComposer() }));
-  parts.push(big);
+  parts.push(big, ...await nudgeCards('sleep', redraw)); // RD-11: Food × Sleep nudges
   return parts;
 }
 

@@ -13,7 +13,7 @@ import { add, list as listAll, getSettings, saveSettings } from '../core/storage
 import { today, addDays, weekStart, daysBetween, formatDate, dateRange } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
 import { quip, cheer, floatXp, bias, confetti } from '../core/fx.js';
-import { GYM_BONUS } from '../core/synergy.js';
+import { GYM_BONUS, nudgeCards } from '../core/synergy.js';
 import { loadAll, myRoutineFrom, ROUTINES } from './index.js';
 
 const REST_SECONDS = 60;
@@ -299,7 +299,9 @@ export async function activitiesExtras(redraw) {
   }, [el('span', { className: 'preset__emoji', text: a.emoji }), el('span', { text: a.name })])));
   paint();
   const recent = d.sessions.filter((x) => x.activity).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const nudges = await nudgeCards('gym', redraw); // RD-11: Gym × Food / Water nudges
   return [
+    ...nudges,
     card({
       title: 'Log an activity', module: 'gym',
       children: [el('div', { className: 'stack' }, [
