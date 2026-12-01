@@ -2897,3 +2897,23 @@ a.btn { text-decoration: none; }
 .pomo { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
 .pomo p { margin: 0; }
 .pomo__clock { font-size: 3.2rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+/* ═══════════════ RDG-R1: 📚 Reading ═══════════════ */
+.book-hero { display: flex; flex-direction: column; gap: var(--space-3); background: linear-gradient(160deg, color-mix(in srgb, var(--accent-reading) 75%, var(--color-surface)), var(--color-surface)); }
+.book-hero__row { display: flex; align-items: center; gap: var(--space-4); }
+.book-hero__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.book-hero__text p { margin: 0; }
+.book-hero__title { font-size: var(--font-size-lg); font-weight: 900; line-height: 1.2; }
+.book-hero__pct { font-size: 1.4rem; font-weight: 900; }
+.read-timer { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: 18px; background: var(--color-bubble); }
+.read-timer__clock { flex: 1; font-size: var(--font-size-lg); font-weight: 900; font-variant-numeric: tabular-nums; }
+.quotes { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+@media (min-width: 560px) { .quotes { grid-template-columns: 1fr 1fr; } }
+.quote { position: relative; margin: 0; padding: var(--space-5) var(--space-4) var(--space-3); border-radius: 22px; color: var(--color-on-accent); }
+.quote blockquote { margin: 0 0 var(--space-2); font-size: var(--font-size-md); font-weight: 800; font-style: italic; line-height: 1.4; }
+.quote figcaption { font-size: var(--font-size-xs); font-weight: 700; opacity: 0.8; }
+.quote .btn { position: absolute; top: 4px; right: 4px; color: var(--color-on-accent); }
+.quote--a { background: var(--accent-reading); }
+.quote--b { background: var(--accent-sleep); }
+.quote--c { background: var(--accent-food); }
+.quote--d { background: var(--accent-water); }

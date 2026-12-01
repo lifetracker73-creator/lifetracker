@@ -72,6 +72,7 @@ const FILES = [
   './skincare/redesign.js',
   './period/redesign.js',
   './tasks/redesign.js',
+  './reading/redesign.js',
   './tasks/index.js',
   './reading/index.js',
   './medical/index.js',

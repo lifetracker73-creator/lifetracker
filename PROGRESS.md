@@ -2736,3 +2736,16 @@ lists with edit / finish are kept)
 
 **Saved data:** tasks settings get `pomo` (the running timer). Files: new `tasks/redesign.js`; `tasks/index.js`,
 `core/aura.js`, `core/braindump.js`, `core/homefeed.js`, `core/styles.css`, `sw.js`.
+
+## RDG-R1: 📚 Reading redesign (1 Dec 2026)
+**Built** (books, check-ins, weekly reflection, stats and lent / suggested are kept below)
+- Current book hero: progress ring (%), title and author, 🔥 reading streak (days with a check-in or a timer session),
+  a page slider ("p. 120 of 300", no typing) with Save page (makes or updates today's check-in), and a 📖 live reading
+  timer (▶ Start / ⏹ Stop & save: minutes and pages go into a reading session and today's check-in). Other books you're
+  reading are listed under it.
+- ✨ Quote cards: save a line (and page) from the current book; shown as soft coloured cards, delete with Undo.
+- ➕ Read: page slider for the current book, save a quote, or start the timer.
+
+**Saved data:** timer sessions in the new `readingSessions` drawer, quotes in `quotes`; reading settings get `timer`.
+Check-ins from the slider may add `minutesRead`. Files: new `reading/redesign.js`; `reading/index.js`,
+`core/styles.css`, `sw.js`.

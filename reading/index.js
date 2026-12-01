@@ -7,6 +7,7 @@
 // form with books, key idea, how I used it, ⭐ rating and next week's goal; past reflections (edit/delete with Undo).
 // RDG-4: stats. Pages read per week chart (4/8/12 weeks), books finished this year, check-in streak.
 import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
+import * as rd from './redesign.js';
 import { add, update, remove, restore, list as listAll } from '../core/storage.js';
 import {
   today, formatDate, isoToKolkata, daysBetween, addDays, weekStart, isSunday,
@@ -358,6 +359,7 @@ function checkinStreak(checkins) {
 
 export async function render(root) {
   let books = [];
+  let extrasHook = null; // RDG-R1: redraws the book hero after any change
   let checkins = [];
   let reflections = [];
   let editingId = null;
@@ -985,6 +987,7 @@ export async function render(root) {
   }
 
   async function refresh() {
+    extrasHook?.();
     [books, checkins, reflections] = await Promise.all([listAll('books'), listAll('checkins'), listAll('reflections')]);
     fillCheckinCard();
     const newest = (field) => (a, b) => (b[field] || '').localeCompare(a[field] || '') || b.createdAt.localeCompare(a.createdAt);
@@ -1006,7 +1009,12 @@ export async function render(root) {
     await fillStatsCard();
   }
 
+  // RDG-R1: the book hero, page slider, timer, streak and quote cards come first.
+  const extrasBox = el('div', { className: 'stack' });
+  const drawExtras = async () => { extrasBox.replaceChildren(...await rd.extras(drawExtras)); };
+  extrasHook = () => { if (extrasBox.isConnected) drawExtras(); };
   const screen = el('div', { className: 'mod-reading stack' }, [
+    extrasBox,
     card({ title: 'Check in', module: 'reading', children: [checkForm, checkEmpty] }),
     card({ title: 'Reading now', module: 'reading', children: [readingBox] }),
     card({ title: 'Add a book', module: 'reading', children: [addForm] }),
@@ -1017,6 +1025,14 @@ export async function render(root) {
     card({ title: 'Lent, gifted & suggested', children: [peopleBox] }),
   ]);
   root.append(screen);
+  const onReading = async () => {
+    if (!screen.isConnected) { document.removeEventListener('readingchange', onReading); return; }
+    await refresh();
+  };
+  document.addEventListener('readingchange', onReading);
+  drawExtras();
 
   await refresh();
 }
+
+export { composer } from './redesign.js';
