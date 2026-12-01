@@ -2851,3 +2851,9 @@ error, Home note / rings / aura buttons, Me without bias toasts and order of spa
   The open receipt has the same "⬇️ Save" button. Phones get the share sheet; computers download a PNG. The aura's
   three buttons have smaller text and padding (still 44px tall to tap easily).
 - Files: `core/aura.js`, `core/styles.css`.
+
+## App icon is now Buddy (1 Dec 2026)
+- The app icon (home screen, browser tab, Apple touch icon and the Android "maskable" icon) is the 🍄 buddy with a happy
+  face on a soft lavender-to-pink background, drawn from the app's own buddy picture. No hidden metadata in the images.
+- The install colours follow the new cream canvas (#fffbf7). Files: `icons/*.png`, `manifest.webmanifest`, `sw.js`.
+- Your phone may keep showing the old icon until the app is removed and added to the Home Screen again.
