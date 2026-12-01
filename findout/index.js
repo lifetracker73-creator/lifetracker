@@ -2,14 +2,16 @@
 // Tabs: 🗓️ Life, 💰 Time = ₹, 📱 Screen, ⚙️ Settings ("#/findout/<tab>").
 // Every personal number is typed in by the user and saved only on the phone (and their own Sheet).
 // The maths lives in core/findout.js (shared with Home and the app start).
-import { el, card, button, input, toast, progressBar, list as uiList, listItem, emptyState } from '../core/ui.js';
+import { el, card, button, input, toast, progressBar, list as uiList, listItem, emptyState, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
 import { list, add, update, remove, restore } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatMoney, formatNumber, parseMoney } from '../core/format.js';
 import { lineChart, doughnutChart } from '../core/charts.js';
 import * as fo from '../core/findout.js';
 
-const TABS = [['life', '🗓️ Life'], ['money', '💰 Time = ₹'], ['screen', '📱 Screen'], ['settings', '⚙️ Settings']];
+// FO-R1: 🧪 Experiments and ❓ Curiosity come first (redesign.js).
+const TABS = [['experiments', '🧪 Experiments'], ['curiosity', '❓ Curiosity'], ['life', '🗓️ Life'], ['money', '💰 Time = ₹'], ['screen', '📱 Screen'], ['settings', '⚙️ Settings']];
 
 const n1 = (v) => formatNumber(v, 1);
 const blank = (v) => v === null || v === undefined || v === '';
@@ -18,7 +20,7 @@ const note = (text) => el('p', { className: 'progress-note', text });
 export async function render(root, { path = [] } = {}) {
   const page = el('div', { className: 'mod-findout stack' });
   root.append(page);
-  let tab = TABS.some(([k]) => k === path[0]) ? path[0] : 'life';
+  let tab = TABS.some(([k]) => k === path[0]) ? path[0] : 'experiments';
 
   // Everything the tabs need, read fresh each time a tab is drawn.
   async function load() {
@@ -33,31 +35,34 @@ export async function render(root, { path = [] } = {}) {
     return { profile, view: { ...(profile || {}), hours }, sleepFromLog, settings, expenses, screens, categories, sleepAvg };
   }
 
-  const buttons = TABS.map(([key, label]) => {
-    const b = button({ label, variant: key === tab ? 'primary' : 'secondary', onClick: () => { history.replaceState(null, '', `#/findout/${key}`); show(key); } });
-    b.dataset.tab = key;
-    return b;
+  const bar = subTabs({
+    tabs: TABS.map(([key, label]) => ({ key, label })), active: tab, label: 'Find Out sections',
+    onChange: (key) => { history.replaceState(null, '', `#/findout/${key}`); show(key); },
   });
   const body = el('div', { className: 'stack' });
-  page.append(el('div', { className: 'btn-row btn-row--grid', role: 'group', 'aria-label': 'Find Out view' }, buttons), body);
+  page.append(bar, body);
 
   let ticket = 0;
   async function show(key) {
     tab = key;
+    bar.setActive(key);
     const mine = ++ticket;
-    for (const b of buttons) {
-      const on = b.dataset.tab === key;
-      b.classList.toggle('btn--primary', on);
-      b.classList.toggle('btn--secondary', !on);
-      b.setAttribute('aria-pressed', String(on));
+    if (key === 'experiments' || key === 'curiosity') {
+      const nodes = await (key === 'experiments' ? rd.experimentsTab : rd.curiosityTab)(() => show(tab));
+      if (mine === ticket) body.replaceChildren(...nodes);
+      return;
     }
     const data = await load();
     if (mine !== ticket) return;
     const draw = { life: lifeTab, money: moneyTab, screen: screenTab, settings: settingsTab }[key];
     body.replaceChildren(...await draw(data, () => show(tab)));
   }
+  const onChange = () => { if (!bar.isConnected) { document.removeEventListener('findoutchange', onChange); return; } show(tab); };
+  document.addEventListener('findoutchange', onChange);
   await show(tab);
 }
+
+export { composer } from './redesign.js';
 
 // ---------- 🗓️ Life (FO-2, FO-3) ----------
 

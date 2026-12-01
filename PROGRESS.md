@@ -2749,3 +2749,26 @@ lists with edit / finish are kept)
 **Saved data:** timer sessions in the new `readingSessions` drawer, quotes in `quotes`; reading settings get `timer`.
 Check-ins from the slider may add `minutesRead`. Files: new `reading/redesign.js`; `reading/index.js`,
 `core/styles.css`, `sw.js`.
+
+## FO-R1: ⏳ Find Out — experiments and curiosity (1 Dec 2026)
+**Built** (🗓️ Life in weeks, 💰 Time = ₹, 📱 Screen time and ⚙️ Settings are kept as tabs)
+- Tabs as sub-tab pills: 🧪 Experiments (opens first) | ❓ Curiosity | 🗓️ Life | 💰 Time = ₹ | 📱 Screen | ⚙️ Settings.
+- 🧪 7-day N=1 experiments: "If I … then I expect …" (with 5 ready ideas), 7 day dots, one 1-tap verdict a day
+  (✅ Yes / 😐 Meh / ❌ No, changeable the same day), a plain result at the end (works / didn't / mixed), past experiments,
+  delete with Undo.
+- ❓ Curiosity Queue: add questions or things to learn, tick when explored, "🧪 Test it" turns one into an experiment.
+- ➕ Curiosity: add to the queue or start an experiment.
+
+## PHIL-R1: ⚫ Philosophy space (1 Dec 2026)
+**Built**
+- Tabs 💭 Reflect | 🃏 Tenets | 📜 Builder's note (`#/philosophy`, `/tenets`, `/note`).
+- Reflect: a rotating thought starter (15 prompts, 🔀 for another, never the same twice in a row), a reflection box,
+  past reflections with delete/Undo.
+- Tenets: your rules to live by as a numbered colourful deck, "Today's tenet" with 🔀 Shuffle, starter ideas, delete/Undo.
+- Builder's note: the same note as before.
+- ➕ Thought: a starter question with a box, or jump to Tenets.
+
+**Saved data:** experiments in the new `experiments` drawer ({ title, hypothesis, startDate, days, verdicts }), queue in
+`curiosity`, reflections and tenets in `thoughts` (Philosophy starts OFF for Google Sheets and Excel); philosophy
+settings remember the last starter. Files: new `findout/redesign.js`; `findout/index.js`, `philosophy/index.js`
+(rewritten), `core/styles.css`, `sw.js`.

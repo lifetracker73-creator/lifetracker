@@ -2917,3 +2917,43 @@ a.btn { text-decoration: none; }
 .quote--b { background: var(--accent-sleep); }
 .quote--c { background: var(--accent-food); }
 .quote--d { background: var(--accent-water); }
+
+/* ═══════════════ FO-R1: ⏳ Find Out ═══════════════ */
+.experiment { display: flex; flex-direction: column; gap: var(--space-3); background: linear-gradient(160deg, color-mix(in srgb, var(--accent-findout) 70%, var(--color-surface)), var(--color-surface)); }
+.experiment p { margin: 0; }
+.experiment--past { background: var(--color-surface); }
+.experiment__title { font-size: var(--font-size-lg); font-weight: 900; line-height: 1.25; }
+.experiment__days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.exp-dot { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 50%; background: var(--color-surface-2); font-weight: 900; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.exp-dot.is-today { box-shadow: inset 0 0 0 2px var(--ink-findout); }
+.exp-dot--yes { background: var(--accent-weight); color: var(--color-on-accent); }
+.exp-dot--meh { background: var(--accent-skincare); color: var(--color-on-accent); }
+.exp-dot--no { background: var(--accent-medical); color: var(--color-on-accent); }
+.experiment__result { font-weight: 900; }
+.experiment .btn--ghost { align-self: flex-end; }
+.curio { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: 18px; background: var(--color-surface-2); flex-wrap: wrap; }
+.curio.is-done .curio__text { text-decoration: line-through; color: var(--color-text-muted); }
+.curio__tick { width: 32px; height: 32px; flex-shrink: 0; border: 2px solid var(--ink-findout); border-radius: 50%; background: var(--color-surface); color: var(--ink-findout); font: inherit; font-weight: 900; cursor: pointer; }
+.curio__text { flex: 1; min-width: 140px; font-weight: 700; font-size: var(--font-size-sm); }
+.curio .btn--secondary { min-height: 38px; padding: 0 var(--space-3); background: var(--color-surface); }
+
+/* ═══════════════ PHIL-R1: ⚫ Philosophy ═══════════════ */
+.starter { display: flex; flex-direction: column; gap: var(--space-3); background: linear-gradient(160deg, color-mix(in srgb, var(--accent-philosophy) 75%, var(--color-surface)), var(--color-surface)); }
+.starter p { margin: 0; }
+.starter__text { font-size: var(--font-size-xl); font-weight: 900; line-height: 1.25; }
+.starter .btn--ghost { align-self: flex-start; }
+.reflection { position: relative; padding: var(--space-3) var(--space-4); border-radius: 18px; background: var(--color-surface-2); }
+.reflection p { margin: 0; }
+.reflection__prompt { font-size: var(--font-size-xs); }
+.reflection__text { margin-top: 4px !important; white-space: pre-wrap; }
+.reflection .btn { position: absolute; top: 2px; right: 2px; }
+.tenet-spot { display: flex; flex-direction: column; gap: 4px; }
+.tenet-spot strong { font-size: var(--font-size-xl); line-height: 1.25; }
+.tenets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.tenet { position: relative; display: flex; flex-direction: column; gap: 4px; min-height: 110px; padding: var(--space-3); border-radius: 20px; color: var(--color-on-accent); }
+.tenet__n { font-size: var(--font-size-xs); font-weight: 900; opacity: 0.6; }
+.tenet .btn { position: absolute; bottom: 2px; right: 2px; color: var(--color-on-accent); }
+.tenet--0 { background: var(--accent-philosophy); }
+.tenet--1 { background: var(--accent-findout); }
+.tenet--2 { background: var(--accent-period); }
+.tenet--3 { background: var(--accent-reading); }
