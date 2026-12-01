@@ -5,7 +5,8 @@
 // SKN-3: 🪞 Skin check on ☀️ Today: 1-tap face rating (Undo), tags and note; past checks can be changed or deleted (Undo).
 // SKN-4: 🔥 streak and consistency % and ⏳ expiry alerts on ☀️ Today; 🛒 Running low → ✅ Task on each product.
 // SKN-5: 🔬 New-product watch on ☀️ Today (2–4 weeks after starting a product vs the 4 weeks before).
-import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
+import { el, card, button, input, list, listItem, emptyState, toast, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
 import { add, update, remove, restore, list as listAll } from '../core/storage.js';
 import { today, formatDate } from '../core/dates.js';
 import { formatNumber } from '../core/format.js';
@@ -163,31 +164,37 @@ export async function render(root, { path = [] } = {}) {
   root.append(page);
   let tab = TABS.some(([k]) => k === path[0]) ? path[0] : 'today';
 
-  const buttons = TABS.map(([key, label]) => {
-    const b = button({ label, variant: key === tab ? 'primary' : 'secondary', onClick: () => { history.replaceState(null, '', `#/skincare/${key}`); openTab(key); } });
-    b.dataset.tab = key;
-    return b;
+  // SKN-R1 / SKN-R2: sub-tab pills; 🧴 Products is now the 🧴 Shelf (new shelf on top, routine lists below).
+  const bar = subTabs({
+    tabs: TABS.map(([key, label]) => ({ key, label: key === 'products' ? '🧴 Shelf' : label })), active: tab, label: 'Skincare sections',
+    onChange: (key) => { history.replaceState(null, '', `#/skincare/${key}`); openTab(key); },
   });
   const body = el('div', { className: 'stack' });
-  page.append(el('div', { className: 'btn-row btn-row--grid', role: 'group', 'aria-label': 'Skincare view' }, buttons), body);
+  page.append(bar, body);
 
   let ticket = 0;
   async function openTab(key) {
     tab = key;
+    bar.setActive(key);
     const mine = ++ticket;
-    for (const b of buttons) {
-      const on = b.dataset.tab === key;
-      b.classList.toggle('btn--primary', on);
-      b.classList.toggle('btn--secondary', !on);
-      b.setAttribute('aria-pressed', String(on));
-    }
-    const draw = { today: todayTab, products: productsTab, insights: insightsTab, photos: photosTab }[key];
-    const nodes = await draw({ goTo: (k) => { history.replaceState(null, '', `#/skincare/${k}`); openTab(k); } });
+    const redraw = () => openTab(tab);
+    const goTo = (k) => { history.replaceState(null, '', `#/skincare/${k}`); openTab(k); };
+    const draw = {
+      today: () => todayTab({ goTo }),
+      products: async () => [...await rd.shelfExtras(redraw), ...await productsTab({ goTo })],
+      insights: () => rd.insightsExtras(), // the old "coming soon" note is replaced
+      photos: () => rd.photosExtras(redraw),
+    }[key];
+    const nodes = await draw();
     if (mine !== ticket) return;
     body.replaceChildren(...nodes);
   }
+  const onSkin = () => { if (!bar.isConnected) { document.removeEventListener('skinchange', onSkin); return; } openTab(tab); };
+  document.addEventListener('skinchange', onSkin);
   await openTab(tab);
 }
+
+export { composer } from './redesign.js';
 
 // ---------- ☀️ Today (SKN-2; skin check comes in SKN-3) ----------
 // One card per slot: today's products, a 1-tap "☀️ AM done" / "🌙 PM done" (Undo), then tap a
@@ -489,30 +496,6 @@ async function skinCheckCards({ onChange = () => {} } = {}) {
     card({ title: '🪞 How’s your skin today?', module: 'skincare', children: [todayBox] }),
     card({ title: 'Past skin checks', module: 'skincare', children: [pastBox] }),
   ];
-}
-
-// ---------- 📊 Insights (SKN-6 later) ----------
-async function insightsTab() {
-  return [card({
-    title: 'Insights',
-    module: 'skincare',
-    children: [emptyState({
-      emoji: '📊', title: 'Coming soon',
-      text: 'Once you rate your skin for a few weeks, you’ll see how sleep and water line up with it.',
-    })],
-  })];
-}
-
-// ---------- 📸 Photos (SKN-7 later) ----------
-async function photosTab() {
-  return [card({
-    title: 'Photos',
-    module: 'skincare',
-    children: [emptyState({
-      emoji: '📸', title: 'Coming soon',
-      text: 'Progress photos will stay on this phone only: never sent to Google, never in Excel or backups.',
-    })],
-  })];
 }
 
 // ---------- 🧴 Products (SKN-1) ----------

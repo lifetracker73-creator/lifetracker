@@ -511,7 +511,8 @@ export async function render(root, { path = [] } = {}) {
   const fileRows = new Map((await listFiles()).map((f) => [f.id, f]));
   const usedFiles = new Set(visits.flatMap((v) => (v.attachments || []).map((a) => a.id)));
   const unused = [...fileRows.values()]
-    .filter((f) => !usedFiles.has(f.id) && Date.now() - Date.parse(f.createdAt) > KEEP_UNUSED_MS)
+    // SKN-R2: 📸 skin photos are never visit files, so they are never tidied away here.
+    .filter((f) => !f.skinPhoto && !usedFiles.has(f.id) && Date.now() - Date.parse(f.createdAt) > KEEP_UNUSED_MS)
     .map((f) => f.id);
   await removeFiles(unused);
   for (const id of unused) fileRows.delete(id);

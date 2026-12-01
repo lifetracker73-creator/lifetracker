@@ -2684,3 +2684,25 @@ and the older insights are all kept)
 **Saved data:** workouts may get `volumeKg`, `activity`, `intensity`, `kcal`; exercise entries may get `setLog`
 ([{ weightKg, reps }]); gym settings get `live`, `weekDetail`, `weeklyTargets`. Files: new `gym/redesign.js`;
 `gym/index.js` (tabs), `core/styles.css`, `sw.js`.
+
+## SKN-R1 + SKN-R2: 🧴 Skincare redesign (1 Dec 2026)
+**Built** (Today with AM/PM 1-tap done, ticks, skin check faces, streak, expiry, new-product watch, and the routine
+lists with edit / finish are kept)
+- Tabs as sub-tab pills: ☀️ Today | 🧴 Shelf | 📊 Insights | 📸 Photos.
+- ➕ Product: 1-tap starters (🫧 Cleanser, 🍊 Vit C Serum, 🧴 Moisturizer, ☀️ SPF 50), pill toggles for step, when and days,
+  price and lasts (days), and a folded "Optional: opened date & PAO". With a price it's logged in 💸 Money (Self-Care,
+  note "🧴 <name>").
+- Shelf: summary (products, ₹/day, work-minutes/day), each product with PAO status (expiring / good until), ₹/day,
+  ⏳ work-min/day (from your hourly wage in Reality), price & lasts editing in a drawer, 🔄 Refill (resets the opened
+  date and logs a new purchase). Daily cost feeds ⚡ Reality automatically.
+- Insights (calm, data-first): water %, food (Vitamin C, fibre, Omega-3 ticked), gym day with a gentle cleanse note,
+  last night's sleep vs goal, routine consistency and streak; recent skin checks. (SKN-6's cycle-phase insights still
+  come later.)
+- Photos: 3-column grid with dates, 📸 Add photo (shrunk), tap to view or delete. Phone only — never synced, never in
+  Excel or backups (a clear note says so). (SKN-7 still adds side-by-side compare later.)
+- **Safety fix:** opening 🩺 Medical log used to tidy away every stored file not attached to a visit; it now never
+  touches 📸 skin photos.
+
+**Saved data:** products may get `pricePaise` and `lastsDays`; purchases are Money expenses with
+`linkedSource: { type: 'skincare', id }`; photos are phone-only files marked `skinPhoto`. Files: new
+`skincare/redesign.js`; `skincare/index.js`, `medical/index.js` (photo-safe clean-up), `core/styles.css`, `sw.js`.

@@ -2855,3 +2855,23 @@ a.btn { text-decoration: none; }
 :root[data-mode="dark"] .trophy { background: linear-gradient(160deg, #4a3f1f, var(--color-surface-2)); }
 .trophy__cup { font-size: 1.6rem; }
 .trophy__date { font-size: var(--font-size-xs); }
+
+/* ═══════════════ SKN-R1 / SKN-R2: 🧴 Skincare ═══════════════ */
+.shelf-hero { display: flex; flex-direction: column; gap: var(--space-3); background: linear-gradient(160deg, color-mix(in srgb, var(--accent-skincare) 80%, var(--color-surface)), var(--color-surface)); }
+.shelf-hero p { margin: 0; }
+.shelf { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+@media (min-width: 560px) { .shelf { grid-template-columns: 1fr 1fr; } }
+.shelf-item { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: 20px; background: var(--color-surface-2); }
+.shelf-item__head { display: flex; flex-direction: column; }
+.shelf-item .drawer { background: var(--color-surface); }
+.shelf-item .btn--secondary { background: var(--color-surface); align-self: flex-start; }
+.shelf-item .stat-pill { background: var(--color-surface); color: var(--color-text); }
+.calm-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-surface-2); }
+.calm-row:last-child { border-bottom: none; }
+.calm-row__emoji { font-size: 1.2rem; width: 28px; text-align: center; }
+.calm-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--font-size-sm); }
+.calm-row__title { font-weight: 700; }
+.calm-row__value { font-size: var(--font-size-sm); }
+.photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.photo-tile { position: relative; aspect-ratio: 1; border: none; border-radius: 10px; background: var(--color-surface-2) center / cover no-repeat; cursor: pointer; overflow: hidden; }
+.photo-tile__date { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: var(--radius-full); background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 0.66rem; font-weight: 800; }
