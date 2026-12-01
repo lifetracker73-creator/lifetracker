@@ -10,7 +10,9 @@
 // drawer and the visit keeps only a short list `attachments: [{ id, name, type, size, url }]`.
 // sync.js uploads them to Drive and fills in `url` (the Sheet shows only the links).
 // PER-5: "#/medical/visit/<id>" opens one visit for editing (the 🌸 Period calendar links here).
-import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
+import { card, button, input, list, listItem, emptyState, toast, progressBar, el, subTabs } from '../core/ui.js';
+import { removeLinked } from '../core/moneylink.js';
+import * as rd from './redesign.js';
 import {
   list as listAll, add, update, remove, restore, getSettings, saveSettings,
   saveFile, getFile, listFiles, removeFiles,
@@ -563,7 +565,8 @@ export async function render(root, { path = [] } = {}) {
       e.preventDefault();
       const visit = fields.read();
       if (!visit) return;
-      await add('visits', visit);
+      const savedVisit = await add('visits', visit);
+      await rd.syncVisitMoney(savedVisit); // MED-R1: amount → 💸 Money
       fields.place.input.value = '';
       fields.cost.input.value = '';
       fields.note.input.value = '';
@@ -589,7 +592,7 @@ export async function render(root, { path = [] } = {}) {
       e.preventDefault();
       const changes = f.read();
       if (!changes) return;
-      await update('visits', visit.id, changes);
+      await rd.syncVisitMoney(await update('visits', visit.id, changes)); // MED-R1
       editingVisitId = null;
       toast({ message: 'Visit updated ✨' });
       await visitsChanged();
@@ -728,6 +731,7 @@ export async function render(root, { path = [] } = {}) {
 
   async function deleteVisit(visit) {
     const removed = await remove('visits', visit.id);
+    const linkedExpense = await removeLinked('medical', visit.id); // MED-R1: its Money entry goes too
     if (editingVisitId === visit.id) editingVisitId = null;
     await visitsChanged();
     if (!removed) return;
@@ -736,6 +740,7 @@ export async function render(root, { path = [] } = {}) {
       actionLabel: 'Undo',
       onAction: async () => {
         await restore('visits', removed);
+        if (linkedExpense) await restore('expenses', linkedExpense);
         await visitsChanged();
       },
     });
@@ -803,13 +808,15 @@ export async function render(root, { path = [] } = {}) {
   manageCard.hidden = true;
   manageButton.setAttribute('aria-expanded', 'false');
 
+  // MED-R2: the new composer and visits list replace the old add form and list (same saved visits).
+  const visitsExtras = el('div', { className: 'stack' });
   const logView = el('div', { className: 'stack' }, [
-    addButton,
-    addCard,
-    card({ title: 'Visits', children: [el('div', { className: 'stack' }, [filterButton, filterPanel, filterNote, visitBox])] }),
+    visitsExtras,
     manageButton,
     manageCard,
   ]);
+  const insightsExtras = el('div', { className: 'stack' });
+  const pillsView = el('div', { className: 'stack' });
 
   // ---- Insights (MED-5): worked out on screen from the visits each time the tab opens ----
   const insightsView = el('div', { className: 'stack' });
@@ -822,34 +829,33 @@ export async function render(root, { path = [] } = {}) {
     } }));
   }
 
-  // "Log" and "Insights" tab buttons at the top. The screen always opens on Log.
-  const tabs = [['log', '📋 Log'], ['insights', '📊 Insights']].map(([key, label]) => {
-    const btn = button({ label, variant: key === 'log' ? 'primary' : 'secondary', onClick: () => showTab(key) });
-    btn.dataset.tab = key;
-    btn.setAttribute('aria-pressed', String(key === 'log'));
-    return btn;
-  });
-  function showTab(key) {
-    tabs.forEach((b) => {
-      const on = b.dataset.tab === key;
-      b.classList.toggle('btn--primary', on);
-      b.classList.toggle('btn--secondary', !on);
-      b.setAttribute('aria-pressed', String(on));
-    });
+  // MED-R1…R3: tabs 📋 Visits | 📊 Insights | 💊 Pill Box ("#/medical", "#/medical/insights", "#/medical/pills").
+  let tab = path[0] === 'insights' ? 'insights' : path[0] === 'pills' ? 'pills' : 'log';
+  async function showTab(key) {
+    tab = key;
     logView.hidden = key !== 'log';
     insightsView.hidden = key !== 'insights';
-    if (key === 'insights') drawInsights();
+    insightsExtras.hidden = key !== 'insights';
+    pillsView.hidden = key !== 'pills';
+    if (key === 'log') visitsExtras.replaceChildren(...await rd.visitsExtras(() => showTab('log')));
+    if (key === 'insights') { insightsExtras.replaceChildren(...await rd.insightsExtras()); drawInsights(); }
+    if (key === 'pills') pillsView.replaceChildren(...await rd.pillboxExtras(() => showTab('pills')));
   }
-  showTab('log');
-
-  root.append(el('div', { className: 'mod-medical stack' }, [
-    el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Medical log view' }, tabs),
-    logView,
-    insightsView,
-  ]));
-  if (openedVisitId) {
-    queueMicrotask(() => visitBox.querySelector('form')?.closest('.list-item')?.scrollIntoView({ block: 'start' }));
-  }
+  const bar = subTabs({
+    tabs: [{ key: 'log', label: '📋 Visits' }, { key: 'insights', label: '📊 Insights' }, { key: 'pills', label: '💊 Pill Box' }],
+    active: tab, label: 'Medical log sections',
+    onChange: (key) => { history.replaceState(null, '', `#/medical${key === 'log' ? '' : `/${key}`}`); showTab(key); },
+  });
+  root.append(el('div', { className: 'mod-medical stack' }, [bar, logView, insightsExtras, insightsView, pillsView]));
+  const onChange = async () => {
+    if (!bar.isConnected) { document.removeEventListener('medicalchange', onChange); return; }
+    visits = await listAll('visits');
+    showTab(tab);
+  };
+  document.addEventListener('medicalchange', onChange);
+  await showTab(tab);
+  // PER-5: "#/medical/visit/<id>" (from the 🌸 calendar) opens that visit ready to see or change.
+  if (openedVisitId) rd.visitComposer({ visit: visits.find((v) => v.id === openedVisitId) });
 }
 
 // ---- Insights helpers (MED-5) ----
@@ -1133,3 +1139,7 @@ function lastVisits(visits, lists, personName, typeName) {
     }),
   ]);
 }
+
+// MED-R1…R3: shared with medical/redesign.js (visit composer, visits list, insights, Pill Box).
+export { loadLists, attachField, placesFrom, newId, openAttachment };
+export { composer } from './redesign.js';

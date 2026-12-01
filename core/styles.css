@@ -2784,3 +2784,18 @@ a.btn { text-decoration: none; }
 .nap-timer__time { margin: var(--space-2) 0 var(--space-3); font-size: 3rem; font-weight: 900; font-variant-numeric: tabular-nums; }
 .key-night::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; background: color-mix(in srgb, var(--ink-sleep) 70%, var(--accent-sleep)); }
 .key-nap::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; background: var(--ink-sleep); opacity: 0.55; }
+
+/* ═══════════════ MED-R1…R3: 🩺 Medical log ═══════════════ */
+.visit { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: 20px; background: var(--color-surface-2); }
+.visit--blood { box-shadow: inset 4px 0 0 var(--ink-medical); }
+.visit__head { display: flex; align-items: flex-start; gap: var(--space-3); }
+.visit__emoji { font-size: 1.5rem; }
+.visit__title { display: flex; flex-direction: column; min-width: 0; }
+.visit__note { margin: 0; font-size: var(--font-size-sm); white-space: pre-wrap; }
+.visit__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.visit__actions .btn { min-height: 40px; padding: 0 var(--space-3); background: var(--color-surface); }
+.visit__money { text-decoration: none; }
+.visit .pill { background: var(--color-surface); }
+.doc-summary { margin: 0; padding: var(--space-3); border-radius: 16px; background: var(--color-surface-2); font: inherit; font-size: var(--font-size-xs); white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.pill-row { display: flex; align-items: center; gap: var(--space-2); }
+.pill-row .micro-win { flex: 1; }

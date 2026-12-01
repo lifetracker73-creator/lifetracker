@@ -2615,3 +2615,26 @@ money settings `usual` and `reality`; `me.noSpendDays`. Files: new `money/redesi
 **Saved data:** nights may get `quality` (1–5) and `tags`; naps go in the new `naps` drawer; sleep settings get
 `bedWindow`, `awakeWindow`, `napStart`. The cut-off now starts at 10:30 for anyone who never set it (was 10:00).
 Files: new `sleep/redesign.js`; `sleep/index.js`, `core/styles.css`, `sw.js`.
+
+## MED-R1…R3: 🩺 Medical log redesign (1 Dec 2026)
+**Built** (people & visit types, photos/PDFs with Drive upload, the year insights and highlights are kept)
+- Tabs 📋 Visits | 📊 Insights | 💊 Pill Box (`#/medical`, `#/medical/insights`, `#/medical/pills`).
+- Visit composer (➕ Add Visit, the ➕ button, 1-tap person tiles or 🔁 Follow-up): Who chips (+ Mom, Dad, Sister, Friend,
+  ✨ Custom — new names are added to your people list), doctor with recent-doctor chips, 🩸 Blood test No / Yes with
+  CBC / Lipid / Thyroid / Vit D / Vit B12 / HbA1c / LFT/KFT tags, amount, date, notes, and in "Optional" the visit type
+  (picked for you from Blood test) and photos & PDFs. Editing opens the same sheet with 🗑️ Delete.
+- **Medical → Money (as you chose):** a visit with an amount makes one Money expense in Health (or "Health & Gym") with
+  only "🩺 Medical" and the amount — no doctor, person, tests or notes. Editing the visit updates it; deleting removes it
+  (Undo brings both back). Only new or edited visits are linked; older visits were not added to Money.
+- Visits list: search (doctor, person, test, notes), person chips, All / 🩸 Blood Test / 🩺 Consult Only / 📎 Has
+  PDF/Photo, Newest / Highest ₹ / Oldest, cards with tests, notes, attachments (tap to view), "💸 In Money ↗",
+  ✏️ Edit, 🔁 Follow-up (same person and doctor) and 🗑️ Delete.
+- Insights: total visits, visits a month, average days between, days since the last blood test; 6-month chart split
+  blood test / consult; family care & spend per person; frequent doctors; blood-test share of spend; 📋 doctor
+  summary with Copy. The older year cards follow below.
+- Pill Box: medicines with ☀️ / 🌤️ / 🌙 times, 1-tap ticks per time, "✅ Take all", add / edit / remove.
+- ➕ Med/Log: Add a visit, tick a medicine now, or open the Pill Box. The 🌸 calendar's "Open visit" opens the composer.
+
+**Saved data:** visits may get `bloodTest` and `tests`; expenses from visits carry `linkedSource: { type: 'medical', id }`;
+medicines in the new `meds` drawer and ticks in `medDoses`. Files: new `medical/redesign.js`; `medical/index.js`,
+`core/styles.css`, `sw.js`.
