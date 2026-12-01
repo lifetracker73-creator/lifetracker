@@ -4,7 +4,6 @@ import { card, button, input, el, toast, modules } from './ui.js';
 import { getSettings, saveSettings, list, listByDate, add, update } from './storage.js';
 import { today, formatDate } from './dates.js';
 import { formatKg } from './format.js';
-import { getMenu, saveMenu, resetMenu } from './menu.js';
 import {
   getConfig, connect, syncEverything, onStatus, SECTIONS, sheetOffSections, setSectionSheet, uploadSection,
   excelOffSections, setSectionExcel,
@@ -129,59 +128,6 @@ async function bodyCard() {
 }
 
 
-// 🧭 Order of spaces (was "Customise menu"): ↑/↓ sets the home card order.
-async function menuCard() {
-  let menu = await getMenu();
-  const rows = el('ol', { className: 'menu-list' });
-  const note = el('p', { className: 'muted' });
-
-  async function change(next, message) {
-    menu = await saveMenu(next);
-    draw();
-    if (message) toast({ message });
-  }
-  function move(i, by) {
-    const order = [...menu.order];
-    [order[i], order[i + by]] = [order[i + by], order[i]];
-    // Keep the same button focused after the list redraws.
-    change({ ...menu, order }).then(() => {
-      rows.children[i + by]?.querySelector(by < 0 ? '.menu-up' : '.menu-down')?.focus();
-    });
-  }
-  // RD-2: the bottom bar is now fixed (Home, Spaces, ➕, Insights, Me), so only the order is chosen here.
-  // The old "bar" choice stays saved in the menu row but is no longer used.
-  function draw() {
-    note.textContent = 'The ↑/↓ arrows set the order of the cards and tiles on Home.';
-    rows.replaceChildren(...menu.order.map((key, i) => {
-      const up = button({ label: '↑', variant: 'ghost', ariaLabel: `Move ${modules[key].label} up`, disabled: i === 0, onClick: () => move(i, -1) });
-      const down = button({ label: '↓', variant: 'ghost', ariaLabel: `Move ${modules[key].label} down`, disabled: i === menu.order.length - 1, onClick: () => move(i, 1) });
-      up.classList.add('menu-up', 'menu-arrow');
-      down.classList.add('menu-down', 'menu-arrow');
-      return el('li', { className: `menu-row mod-${key}` }, [
-        el('span', { className: 'menu-row__name' }, [
-          el('span', { 'aria-hidden': 'true', text: modules[key].emoji }),
-          el('span', { text: modules[key].label }),
-        ]),
-        up, down,
-      ]);
-    }));
-  }
-  draw();
-
-  const reset = button({
-    label: 'Reset to default',
-    variant: 'secondary',
-    block: true,
-    onClick: () => { resetMenu().then((m) => { menu = m; draw(); toast({ message: 'Order of spaces is back to the start' }); }); },
-  });
-  return card({
-    title: '🧭 Order of spaces',
-    children: [
-      // Same gap above "Reset to default" as between the other parts of Settings.
-      el('div', { className: 'stack' }, [rows, reset]),
-    ],
-  });
-}
 
 // 🔒 Privacy (PRIV-1): one Google Sheet switch per section. OFF = nothing of it is sent to Google.
 // PRIV-2: a second switch per section for "Export to Excel". OFF = left out of the Excel file.
@@ -265,13 +211,20 @@ async function privacyCard(connected) {
   }
   draw();
 
+  // 1 Dec 2026: the long per-section list is folded behind one button, so Me stays short.
+  const sheetsOn = Object.keys(SECTIONS).filter((k) => modules[k] && !off.has(k)).length;
   return card({
     title: '🔒 Privacy',
     children: [
-      el('p', { className: 'field__label', text: '☁️ Google Sheet · 📊 Excel export' }),
-      el('p', { className: 'muted', text: '☁️ Off = that section isn\'t copied to your Google Sheet; it stays only on this phone (and in your own backups). Switching off doesn\'t remove rows already in the Sheet.' }),
-      el('p', { className: 'muted', text: '📊 Off = that section is left out of "Export to Excel". Your full backup still has everything.' }),
-      rows,
+      el('p', { className: 'muted', text: `☁️ ${sheetsOn} sections go to your Google Sheet. Tap below to choose, section by section, what goes to Google Sheets and Excel.` }),
+      el('details', { className: 'drawer', open: !ask.hidden || undefined }, [
+        el('summary', { className: 'drawer__summary' }, [el('span', { text: '☁️ Google Sheet · 📊 Excel — open' }), el('span', { className: 'drawer__chev', text: '▾' })]),
+        el('div', { className: 'drawer__body' }, [
+          el('p', { className: 'muted', text: '☁️ Off = that section isn\'t copied to your Google Sheet; it stays only on this phone (and in your own backups). Switching off doesn\'t remove rows already in the Sheet.' }),
+          el('p', { className: 'muted', text: '📊 Off = that section is left out of "Export to Excel". Your full backup still has everything.' }),
+          rows,
+        ]),
+      ]),
       ask,
     ],
   });
@@ -685,14 +638,13 @@ export async function render(root) {
     },
   });
 
-  const [youCard, buddyBox, body, menuBox, privacyBox] = await Promise.all([
-    profileCard(), buddyCard(), bodyCard(), menuCard(), privacyCard(connected),
+  const [youCard, buddyBox, body, privacyBox] = await Promise.all([
+    profileCard(), buddyCard(), bodyCard(), privacyCard(connected), // 1 Dec 2026: "Order of spaces" removed
   ]);
   root.append(
     youCard,
     buddyBox,
     body,
-    menuBox,
     appearanceCard(),
     card({
       title: '☁️ Google Sync',

@@ -8,6 +8,7 @@ import { formatMl, formatMoney, formatNumber, formatG, formatKg } from './format
 import * as fo from './findout.js';
 import * as skin from './skincare.js';
 import * as cycle from './cycle.js';
+import { isLocked, neutral } from './lock.js';
 
 const WATER_DEFAULTS = { dailyGoalMl: 2500 };
 const FOOD_DEFAULT_TARGETS = { kcal: 2000, proteinG: 60 };
@@ -16,7 +17,10 @@ const isBlank = (v) => v === null || v === undefined || v === '';
 // One tappable card: emoji bubble, module name, main line, small line, optional bar.
 // REFINE-8: every card keeps room for all four lines (blank ones stay empty), and long lines end
 // with "…", so all Today cards are exactly the same size.
-function todayCard(key, { main, sub = '', bar = null, empty = false }) {
+function todayCard(key, { main: rawMain, sub: rawSub = '', bar = null, empty = false }) {
+  // PRIV-4: neutral words for the Period tracker in discreet mode.
+  const main = key === 'period' ? neutral(rawMain) : rawMain;
+  const sub = key === 'period' ? neutral(rawSub) : rawSub;
   return el('a', { className: `card today-card mod-${key}${empty ? ' today-card--empty' : ''}`, href: `#/${key}`, title: [main, sub].filter(Boolean).join(' · ') }, [
     badge(key),
     el('div', { className: 'today-card__body' }, [
@@ -143,8 +147,7 @@ async function findout(day) {
   const s = await findoutSummary(day);
   const lines = [];
   if (s.share && s.share.rows.length && !s.share.over) lines.push(`✨ ${formatNumber(s.share.freeHours, 1)} h truly free a day`);
-  if (s.workDays != null) lines.push(`Fixed costs: ${formatNumber(s.workDays, 1)} work days a month`);
-  else if (s.perMonth) lines.push(`Fixed costs: ${formatMoney(Math.round(s.perMonth / 100) * 100)} a month`);
+  // 1 Dec 2026: Find Out no longer shows money (that lives in 💸 Money → Reality).
   if (s.screenMin != null) lines.push(`📱 ${formatNumber(s.screenMin / 60, 1)} h a day on screens`);
   if (s.reminder) lines.unshift('📱 Time to update your screen time');
   if (s.life) {
@@ -262,25 +265,25 @@ async function period(day) {
   let tap;
   if (action === 'end') {
     tap = button({
-      label: 'Period ended', variant: 'primary', block: true,
+      label: neutral('Period ended'), variant: 'primary', block: true,
       onClick: async () => {
         const res = await cycle.endPeriod(day);
         await redraw();
         if (!res) return;
         const n = cycle.periodLength(res.period, day);
-        toast({ message: `✓ Period ended · ${n} day${n === 1 ? '' : 's'}`, actionLabel: 'Undo', onAction: async () => { await res.undo(); await redraw(); } });
+        toast({ message: neutral(`✓ Period ended · ${n} day${n === 1 ? '' : 's'}`), actionLabel: 'Undo', onAction: async () => { await res.undo(); await redraw(); } });
       },
     });
   } else if (action === 'endedToday') {
     tap = button({ label: '✓ Ended today', variant: 'secondary', block: true, onClick: () => { location.hash = '#/period'; } });
   } else {
     tap = button({
-      label: '🌸 Period started', variant: 'primary', block: true,
+      label: neutral('🌸 Period started'), variant: 'primary', block: true,
       onClick: async () => {
         const undo = await cycle.startPeriod(day);
         await redraw();
         if (!undo) return;
-        toast({ message: '🌸 Period started today', actionLabel: 'Undo', onAction: async () => { await undo(); await redraw(); } });
+        toast({ message: neutral('🌸 Period started today'), actionLabel: 'Undo', onAction: async () => { await undo(); await redraw(); } });
       },
     });
   }
@@ -344,7 +347,7 @@ export function todaySection(order) {
   ]);
   const day = today();
   const keys = order.filter((key) => BUILDERS[key]);
-  Promise.all(keys.map((key) => BUILDERS[key](day).catch((err) => {
+  Promise.all(keys.map((key) => (isLocked(key) ? Promise.resolve(todayCard(key, { main: '🔒 Locked · tap to unlock', sub: ' ', empty: true })) : BUILDERS[key](day)).catch((err) => {
     console.error(err);
     return todayCard(key, { main: 'Couldn’t load today’s summary', sub: 'Tap to open', empty: true });
   }))).then((cards) => grid.append(...cards));
@@ -575,7 +578,7 @@ export const TILE_STATS = {
     const s = await findoutSummary(day);
     if (s.life) return `${formatNumber(s.life.ahead)} weeks ahead`;
     if (s.screenMin != null) return `${formatNumber(s.screenMin / 60, 1)} h screens a day`;
-    return s.workDays != null ? `${formatNumber(s.workDays, 1)} work days of costs` : '';
+    return '';
   },
   // SKN-1: 🧴 products in use (finished ones don't count).
   async skincare() {

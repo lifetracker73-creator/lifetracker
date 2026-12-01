@@ -682,6 +682,8 @@ the buddy, with neutral wording ("Cycle day 1", "Next cycle in ~2 days", "Starte
 | PRIV-3 | Optional 4-digit PIN lock for Period tracker and Medical log (set / change / remove, auto-lock, locked Home card, Forgot PIN) |
 | PRIV-4 | Optional discreet mode: "Cycle 🌙" name and neutral wording on Home, menu, Quick add, buddy and notifications |
 
+**Changes on 1 Dec 2026 (after the redesign):** "Show live bias toasts" and "Order of spaces" removed; ⏳ Find Out has no "Time = ₹" tab and no work & salary settings, and Life + Screen time are one tab whose hours (activities + screen time) can't exceed 24; XP is called AP (Aura points); "Dump" is "One shot"; Home gets a pinned note (✏️ next to sync); the Day Aura gets a note and an image download.
+
 ---
 
 ## SKINCARE: Skincare 🧴 (added 1 Dec 2026)

@@ -2783,3 +2783,51 @@ settings remember the last starter. Files: new `findout/redesign.js`; `findout/i
 **Known issues / still to do**
 - Not yet checked on a real phone; please try the "How to test" steps.
 - SKN-6 (cycle-phase skin insights), SKN-7 (photo compare), PRIV-3 (PIN lock), PRIV-4 (discreet mode) are next in the plan.
+
+## PRIV-3 + PRIV-4: 🔒 PIN lock and 🌙 discreet mode (1 Dec 2026)
+- 🍄 Me → "🔒 PIN lock & discreet mode": set a 4-digit PIN (typed twice), lock 🌸 Period tracker and / or 🩺 Medical log,
+  Change PIN, Remove PIN, Lock now. Only a salted, scrambled (SHA-256) value is saved, in the never-synced `lock` row.
+- A locked space shows a PIN pad first; it stays open until the app is closed or away for 5 minutes. "Forgot PIN?":
+  type RESET to remove the PIN (nothing is deleted). Plain note: stops casual peeking, not encryption.
+- While locked: Home card "🔒 Locked · tap to unlock" (no numbers), Spaces tile "🔒 Locked", the ➕ button opens the PIN
+  pad, the Life Receipt / Day Aura and Insights skip it, and Skincare hides its cycle-phase patterns.
+- 🌙 Discreet mode: the Period tracker is "Cycle 🌙" on Home, Spaces, the ➕ menu, Insights and notifications
+  ("Next cycle in ~2 days", "Started ✓" / "Ended ✓", "Cycle day 1"). Inside the space the real words stay.
+
+## SKN-6 + SKN-7: 🧴 Skin patterns and photo compare (1 Dec 2026)
+- 📊 Skin patterns (Insights tab, simple rules, no AI; needs 14 skin checks and 5 days in each group): average skin
+  rating after enough sleep vs short nights, on water-goal days vs not, by cycle phase, and acne days by phase (acne tag
+  or the Period tracker's acne symptom). Cycle rows are hidden while the Period tracker is locked and neutral in
+  discreet mode.
+- 📸 "↔️ Compare two": tap two photos to see them side by side (older first, days apart). Photos stay phone-only.
+
+## Your changes from 1 Dec 2026 (after the redesign)
+- a) "Show live bias toasts" removed. b) "Order of spaces" removed (Home keeps its last order).
+- c) 🔒 Privacy: the per-section Google Sheet / Excel list is folded behind one "open" button.
+- d) ⏳ Find Out: "Time = ₹" removed; 🗓️ Life and 📱 Screen time are one tab "Life & Screen"; your activity hours plus your
+  screen time can't be more than 24 hours (a clear error when saving either, and a red note if old numbers add up to
+  more); the Work & salary section is gone from Find Out settings (salary now lives only in 💸 Money → Reality).
+- e) ✏️ Pen button beside the sync icon: write anything and pin it on Home (a sticky note; tap it to change or unpin).
+- f) First-time welcome: the buddy waves and says "Hi!" with its mouth moving, asks your name and its own, then grins,
+  dances and says "Welcome, <your name>!".
+- g) Day Aura: "✍️ Write" (a few words for today, shown on the aura and printed on the receipt between "THANK YOU," and
+  "COME AGAIN TOMORROW") and "⬇️ Image" (a 1080 × 1350 picture for Instagram / friends: share sheet on phones, download
+  elsewhere).
+- h) XP is now AP — Aura points — everywhere ("Aura today" in Me, "+10 AP" floats, "AURA POINTS TODAY" on the receipt).
+- h) Humor: a library of 63 openers (memes, puns, Bollywood, movies, series) × app-specific endings for each moment —
+  about 14,400 lines, plus the classics; "Sitcom" renamed "😄 Witty".
+- i) Small status pills ("1/1 done" etc.) are a little smaller. j) "Dump" is now "💬 One shot" (just 💬 on phones).
+- k) Story rings are full Instagram-style gradient rings, with a ✓ when that goal is complete.
+- l) Period tracker: minimal calendar (round days, soft period colour, dashed expected period, dotted fertile window,
+  no emoji in the legend or the forecast list) and a "Disclaimer" card saying it's a tracker, not medical advice.
+
+**Saved data:** new never-synced settings rows `lock` (PIN hash, salt, which spaces, discreet) and `home` (pinned note,
+today's aura note). Nothing else changes. Files: new `core/lock.js`, `core/jokes.js`; changed `index.html`,
+`core/router.js home.js homefeed.js aura.js me.js settings.js fx.js welcome.js spaces.js composer.js insights.js cycle.js
+styles.css`, `findout/index.js`, `skincare/index.js redesign.js`, `period/index.js redesign.js`, `sw.js` (CACHE_VERSION 45).
+Checked in the test browser with fake data: PIN lock and unlock, locked Home card, discreet names, Find Out 24-hour
+error, Home note / rings / aura buttons, Me without bias toasts and order of spaces, folded privacy, Period legend.
+
+**Known issues**
+- "⬇️ Image" wasn't run all the way in the test browser (it would download a file); please try it on your phone.
+- The PIN is a peek-stopper, not encryption: data stays readable to anyone with the phone's files.

@@ -38,7 +38,8 @@
       <a id="hdr-streak" class="hdr-streak" href="#/me" hidden></a>
       <span class="hdr-spacer"></span>
       <button id="sync-status" class="sync-status" type="button" aria-haspopup="dialog" hidden></button>
-      <button id="dump-btn" class="hdr-pill" type="button" aria-haspopup="dialog" aria-label="Text your day">💬 Dump</button>
+      <button id="note-btn" class="mode-toggle hdr-note" type="button" aria-haspopup="dialog" aria-label="Pin a note on Home"></button>
+      <button id="dump-btn" class="hdr-pill" type="button" aria-haspopup="dialog" aria-label="One shot: log many things in one sentence">💬 One shot</button>
       <button id="mode-toggle" class="mode-toggle" type="button"></button>
     </div>
   </header>
@@ -134,7 +135,11 @@
     }
     switchEl.addEventListener('click', openSwitcher);
 
-    // 💬 Dump (RD-10): "Text your day" from anywhere.
+    // ✏️ Pinned note (1 Dec 2026): write anything and pin it on Home.
+    const noteBtn = document.getElementById('note-btn');
+    noteBtn.innerHTML = icons.edit;
+    noteBtn.addEventListener('click', () => import('./core/homefeed.js').then((m) => m.openNoteSheet()).catch((err) => console.error(err)));
+    // 💬 One shot (RD-10, was "Dump"): log many things in one sentence, from anywhere.
     document.getElementById('dump-btn').addEventListener('click', () => {
       import('./core/braindump.js').then((m) => m.openBrainDump()).catch((err) => console.error(err));
     });
@@ -338,6 +343,8 @@
     }
     root.classList.remove('app-starting');
 
+    // PRIV-3 / PRIV-4: PIN lock and discreet mode settings, read before the first screen.
+    await import("./core/lock.js").then((m) => m.loadLock()).catch((err) => console.error(err));
     startRouter({
       outlet: app, home: homeScreen, onChange,
       screens: {

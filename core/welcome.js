@@ -33,7 +33,21 @@ export function welcome() {
     document.body.append(screen);
     requestAnimationFrame(() => friend.hop());
 
-    const say = (text) => { bubble.textContent = text; };
+    // 1 Dec 2026: the buddy "talks": its mouth opens and closes while a line appears.
+    let talking = null;
+    const say = (text, { talk = true } = {}) => {
+      bubble.textContent = text;
+      clearInterval(talking);
+      if (!talk || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      let open = false;
+      let n = 0;
+      talking = setInterval(() => {
+        open = !open;
+        friend.setFace(open ? 'happy' : 'calm');
+        n += 1;
+        if (n > Math.min(14, 4 + text.length / 6)) { clearInterval(talking); friend.setFace('happy'); }
+      }, 160);
+    };
     const clean = (value) => value.trim().replace(/\s+/g, ' ');
 
     // A name box with a button that only wakes up once something is typed.
@@ -77,19 +91,31 @@ export function welcome() {
         submitLabel: 'Save name ✨',
         onSave: async (name) => {
           await setBuddyName(name);
-          friend.hop();
-          say(`Yay! I'm ${name} now 🍄 Let's go!`);
-          await finish();
+          await celebrateWelcome(yourName, `I'm ${name} now 🍄`);
         },
         skip: async () => {
-          friend.hop();
-          say("That's okay! You can name me later in Settings 🍄");
-          await finish();
+          await celebrateWelcome(yourName, 'You can name me later in 🍄 Me.');
         },
       });
     }
 
-    say("Hey there! What's your good name?");
+    // A huge smile and a little dance, then "Welcome, <name>!".
+    async function celebrateWelcome(yourName, extra) {
+      formBox.replaceChildren();
+      friend.setFace('happy');
+      screen.classList.add('welcome--dance');
+      say(`Welcome, ${yourName}! 🎉 ${extra}`);
+      friend.hop();
+      await wait(2200);
+      await finish();
+    }
+
+    // First: a cheerful wave and "Hi!", with the mouth moving, then the name question.
+    (async () => {
+      say('Hi! 👋', { talk: true });
+      await wait(1500);
+      say("Hi! 👋 What's your good name?");
+    })();
     nameForm({
       label: 'Your name',
       placeholder: 'e.g. Asha',

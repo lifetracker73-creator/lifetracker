@@ -301,7 +301,7 @@ async function todayTab(opts = {}) {
   return [
     // PER-R1: the "Right now" card is replaced by the new countdown ring and big button above.
     logCard,
-    card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
+    card({ title: 'Disclaimer', module: 'period', className: 'disclaimer', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
     card({ title: 'Your periods', module: 'period', children: [pastBox] }),
     card({ title: 'Add a past period', module: 'period', children: [addForm] }),
   ];
@@ -347,7 +347,7 @@ async function cyclesTab(opts = {}) {
     return reportPage(opts.report, opts.openTab);
   }
   const periods = await loadPeriods();
-  const note = card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] });
+  const note = card({ title: 'Disclaimer', module: 'period', className: 'disclaimer', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] });
   if (!periods.length) {
     return [
       card({ title: 'Cycles', module: 'period', children: [emptyState({ emoji: '📊', title: 'No periods yet', text: 'Log your periods on the ☀️ Today tab. Once there are two, you’ll see your cycles here.' })] }),
@@ -470,7 +470,7 @@ function reportXlsx(rep) {
     [{ v: '🌸 Cycle report', s: { bold: true, size: 16, fill: 'period' } }, { v: '', s: { fill: 'period' } }],
     ...summaryLines(rep).map(([k, v]) => [{ v: k, s: { bold: true } }, text(v)]),
     [],
-    [{ v: 'Please note', s: { bold: true } }, { v: ESTIMATE_NOTE, s: { italic: true, wrap: true, align: 'left' } }],
+    [{ v: 'Disclaimer', s: { bold: true } }, { v: ESTIMATE_NOTE, s: { italic: true, wrap: true, align: 'left' } }],
   ];
   const noteRow = summary.length - 1;
 
@@ -528,7 +528,7 @@ async function reportPage(range, openTab) {
     card({ title: 'Cycle report', module: 'period', children: [summary] }),
     card({ title: 'Cycles', module: 'period', children: [cycles] }),
     card({ title: 'Daily log', module: 'period', children: [logs] }),
-    card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
+    card({ title: 'Disclaimer', module: 'period', className: 'disclaimer', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
   ]);
   return [controls, report];
 }
@@ -572,7 +572,7 @@ async function calendarTab(opts = {}) {
     if (visits.length) parts.push(`🩺 ${visitName}`);
     if (m.period) parts.push('🌸 Period day');
     if (m.expected) parts.push('🌸 Expected period (estimate)');
-    if (m.fertile) parts.push('🥚 Fertile window (estimate)');
+    if (m.fertile) parts.push('Fertile window (estimate)');
     if (m.logged) parts.push('📝 Logged');
     return parts;
   }
@@ -610,7 +610,7 @@ async function calendarTab(opts = {}) {
         'aria-label': [d === day ? `Today, ${formatDate(d)}` : formatDate(d), ...said].join(', '),
       }, [
         el('span', { className: 'cal-num', text: String(Number(d.slice(8))) }),
-        el('span', { className: 'cal-mark', 'aria-hidden': 'true', text: `${dayVisits.length ? '🩺' : ''}${m.fertile ? '🥚' : ''}${m.logged ? '•' : ''}` }),
+        el('span', { className: 'cal-mark', 'aria-hidden': 'true', text: `${dayVisits.length ? '🩺' : ''}${m.logged ? '•' : ''}` }), // fertile days: a dotted outline only
       ]);
       b.addEventListener('click', () => {
         // PER-5: a 🩺 day asks which: open the visit, or log the day (past days and today).
@@ -636,8 +636,8 @@ async function calendarTab(opts = {}) {
   const key = el('div', { className: 'cal-key' }, [
     el('span', {}, [swatch('is-period'), 'Period']),
     el('span', {}, [swatch('is-expected'), 'Expected period']),
-    el('span', {}, [swatch('is-fertile', '🥚'), 'Fertile window']),
-    el('span', {}, [swatch('', '•'), 'Logged']),
+    el('span', {}, [swatch('is-fertile'), 'Fertile window (estimate)']),
+    el('span', {}, [swatch('is-logged'), 'Logged']),
     ...(visitType ? [el('span', {}, [swatch('', '🩺'), visitName])] : []),
     el('span', {}, [swatch('is-today'), 'Today']),
   ]);
@@ -652,7 +652,7 @@ async function calendarTab(opts = {}) {
       ...late,
       key,
     ] }),
-    card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
+    card({ title: 'Disclaimer', module: 'period', className: 'disclaimer', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
   ];
 }
 

@@ -2977,3 +2977,68 @@ a.btn { text-decoration: none; }
   min-height: var(--tap-min);
 }
 .curio__tick { width: var(--tap-min); }
+.highlight--error { background: color-mix(in srgb, var(--color-danger) 55%, var(--color-surface)); }
+
+/* 1 Dec 2026: welcome — the buddy waves faster and dances once named. */
+@media (prefers-reduced-motion: no-preference) {
+  .welcome__wave { animation-duration: 0.9s; }
+  .welcome--dance .welcome__buddy .buddy { animation: welcome-dance 0.7s ease-in-out 3; }
+}
+@keyframes welcome-dance {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-14px) rotate(-8deg); }
+  50% { transform: translateY(0) rotate(0); }
+  75% { transform: translateY(-14px) rotate(8deg); }
+}
+/* 1 Dec 2026: ✏️ note button; on phones "💬 One shot" shows as just 💬 so the title bar fits. */
+.hdr-note svg { width: 20px; height: 20px; }
+@media (max-width: 440px) {
+  .hdr-pill { font-size: 0; padding: 0; width: var(--tap-min); min-width: var(--tap-min); }
+  .hdr-pill::before { content: "💬"; font-size: 1.1rem; }
+}
+.pinned-note { position: relative; display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-4); border-radius: 6px 22px 22px 22px; background: #fff3b0; color: #3b3120; box-shadow: var(--shadow-card); transform: rotate(-0.6deg); border: none; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+:root[data-mode="dark"] .pinned-note { background: #4a4126; color: #fff6d6; }
+.pinned-note__pin { font-size: 1.2rem; }
+.pinned-note__text { flex: 1; min-width: 0; margin: 0; font-weight: 800; white-space: pre-wrap; overflow-wrap: anywhere; }
+.space-tile__pill, .stat-pill { font-size: 0.66rem; padding: 1px 8px; }
+/* 1 Dec 2026: Instagram-style story rings — a full gradient ring, white gap, pastel centre. */
+.story__ring { position: relative; display: flex; width: 70px; height: 70px; padding: 3px; border-radius: 50%; background: conic-gradient(from 210deg, #f9ce34, #ee2a7b, #6228d7, #ee2a7b, #f9ce34); }
+.story__inner { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--color-bg); background: var(--accent); }
+.story__tick { position: absolute; right: -2px; bottom: -2px; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--color-bg); background: var(--ink-weight); color: #fff; font-size: 0.7rem; font-weight: 900; }
+.aura__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.aura__note { margin: 4px 0 0; font-style: italic; font-weight: 800; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+.receipt__note { margin: 4px 0; text-align: center; font-weight: 900; font-size: 0.8rem; overflow-wrap: anywhere; }
+
+/* 1 Dec 2026: Period tracker — a quieter, minimal calendar and legend. */
+.cal-key { gap: var(--space-3) var(--space-4); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.cal-swatch { width: 14px; height: 14px; border-radius: 50%; font-size: 0; }
+.cal-swatch.is-period { background: var(--ink-period); }
+.cal-swatch.is-expected { background: transparent; border: 2px dashed var(--ink-period); }
+.cal-swatch.is-fertile { background: transparent; border: 2px dotted var(--color-text-muted); }
+.cal-swatch.is-logged { position: relative; background: transparent; }
+.cal-swatch.is-logged::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--color-text); }
+.cal-swatch.is-today { background: transparent; box-shadow: inset 0 0 0 2px var(--color-text); }
+.cal-day { border-radius: 50%; }
+.cal-day.is-period { background: color-mix(in srgb, var(--ink-period) 30%, var(--color-surface)); }
+.cal-day.is-expected { border: 2px dashed color-mix(in srgb, var(--ink-period) 70%, transparent); }
+.cal-day.is-fertile { background: transparent; border: 2px dotted var(--color-text-muted); }
+.disclaimer { background: var(--color-surface-2); box-shadow: none; }
+.disclaimer .period-note { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.photo-tile.is-picked { box-shadow: inset 0 0 0 4px var(--ink-skincare); }
+.photo-compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.photo-compare figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.photo-compare img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; }
+.photo-compare figcaption { font-size: var(--font-size-xs); font-weight: 800; text-align: center; }
+/* PRIV-3: PIN pad */
+.lock-screen { display: flex; flex-direction: column; gap: var(--space-3); }
+.pin { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
+.pin__title { margin: 0; font-size: var(--font-size-lg); text-align: center; }
+.pin__msg { margin: 0; text-align: center; }
+.pin__dots { display: flex; gap: var(--space-3); }
+.pin__dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--color-text-muted); }
+.pin__dot.is-on { background: var(--color-text); border-color: var(--color-text); }
+.pin__keys { display: grid; grid-template-columns: repeat(3, 64px); gap: var(--space-3); }
+.pin__key { width: 64px; height: 64px; border: none; border-radius: 50%; background: var(--color-surface-2); color: var(--color-text); font: inherit; font-size: 1.5rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.pin__key:active { transform: scale(0.92); }
+.pin--shake { animation: pin-shake 0.35s ease; }
+@keyframes pin-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }

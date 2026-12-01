@@ -1,10 +1,10 @@
 // 🏠 Home (RD-7, RD-8): the daily overview feed.
-// ⚡ Peak / 🌿 Cozy / 🪫 Low Battery switch, greeting with XP bar, the mushroom buddy with a tappable
+// ⚡ Peak / 🌿 Cozy / 🪫 Low Battery switch, greeting with Aura points (AP) bar, the mushroom buddy with a tappable
 // speech bubble, the pulsing "💬 Text your day" bar, Instagram-style story rings (tap → full-screen
 // quick-log stories), the 🔮 Day Aura card, filter chips and the Today cards (hold a card for quick
 // reactions). 🪫 Low Battery turns Home into a quiet sanctuary: a Grace Shield for today, a 4-7-8
 // breathing orb and 3 gentle micro-wins. Only your choices are saved (in the "me" settings row).
-import { el, button, modules, progressBar, progressRing, onLongPress } from './ui.js';
+import { el, button, modules, progressBar, onLongPress } from './ui.js';
 import { list, listByDate, getSettings, add } from './storage.js';
 import { today, yesterday, currentHour, formatDate, nowTime, nowDateTime, weekStart, sleepMinutes, formatDuration } from './dates.js';
 import { formatMl, formatMoney, formatNumber } from './format.js';
@@ -91,14 +91,14 @@ async function ringData(key, day) {
 function storyRings(day, onOpen) {
   const row = el('div', { className: 'story-row', role: 'list' });
   STORY_ORDER.forEach((key, i) => {
-    const ring = progressRing({ size: 68, stroke: 4, children: [el('span', { className: 'story__emoji', 'aria-hidden': 'true', text: modules[key].emoji })] });
-    ring.classList.add(`mod-${key}`);
+    // 1 Dec 2026: a full Instagram-style gradient ring (never half empty); ✓ once that goal is complete.
+    const ring = el('span', { className: 'story__ring' }, [el('span', { className: 'story__inner' }, [el('span', { className: 'story__emoji', 'aria-hidden': 'true', text: modules[key].emoji })])]);
     const item = el('button', { type: 'button', className: `story mod-${key}`, role: 'listitem', onClick: () => onOpen(i) }, [
       ring, el('span', { className: 'story__name', text: STORY_NAMES[key] }),
     ]);
     row.append(item);
     ringData(key, day).then((d) => {
-      ring.set(d.pct);
+      if (d.pct >= 100) ring.append(el('span', { className: 'story__tick', 'aria-hidden': 'true', text: '✓' }));
       item.classList.toggle('story--done', d.pct >= 100);
       item.setAttribute('aria-label', `${STORY_NAMES[key]}: ${d.text}. Open story`);
     }).catch((err) => console.error(err));
@@ -326,11 +326,11 @@ export async function renderHome(root, { name = '', order, installSlot, sleepCar
     },
   }, [label])));
 
-  // Greeting, XP bar and the buddy with its speech bubble.
+  // Greeting, Aura points bar and the buddy with its speech bubble.
   const [xp, mood, firstLine, humor] = await Promise.all([cachedXp(), mascotMood(), quip('mascot'), getHumor()]);
   const friend = buddy({ size: 76, face: MOOD_FACE[mood], mood: mood === 'sleeping' ? 'sleepy' : 'idle' });
   const bubbleText = el('span', { className: 'bubble__text', text: `“${firstLine}”` });
-  const bubbleTag = el('span', { className: 'bubble__tag', text: humor.mode === 'calm' ? '🌿 Calm' : '🎬 Sitcom' });
+  const bubbleTag = el('span', { className: 'bubble__tag', text: humor.mode === 'calm' ? '🌿 Calm' : '😄 Witty' });
   const bubble = el('button', {
     type: 'button', className: 'bubble', 'aria-live': 'polite', 'aria-label': 'Buddy says. Tap for another line',
     onClick: async () => { friend.hop(); bubbleText.textContent = `“${await quip('mascot')}”`; bias('reward'); },
@@ -338,8 +338,8 @@ export async function renderHome(root, { name = '', order, installSlot, sleepCar
   const head = el('section', { className: 'home-head' }, [
     el('div', { className: 'home-head__words' }, [
       el('h2', { className: 'home-head__title', text: `${greeting}${name ? `, ${name}` : ''} ${emoji}` }),
-      el('p', { className: 'muted home-head__date', text: `${formatDate(day, { weekday: true })} · ${xp.intoLevel}/${XP_PER_LEVEL} XP to Lv.${xp.level + 1}` }),
-      progressBar({ value: xp.intoLevel, max: XP_PER_LEVEL, label: 'XP to next level' }),
+      el('p', { className: 'muted home-head__date', text: `${formatDate(day, { weekday: true })} · ${xp.intoLevel}/${XP_PER_LEVEL} AP to Lv.${xp.level + 1}` }),
+      progressBar({ value: xp.intoLevel, max: XP_PER_LEVEL, label: 'Aura points to next level' }),
     ]),
     el('button', {
       type: 'button', className: 'home-head__buddy', 'aria-label': `Your buddy is ${MOOD_WORD[mood]}. Tap to say hi`,
@@ -362,13 +362,15 @@ export async function renderHome(root, { name = '', order, installSlot, sleepCar
   }, [
     el('span', { className: 'dump-bar__icon', 'aria-hidden': 'true', text: '💬' }),
     el('span', { className: 'dump-bar__text' }, [
-      el('strong', { text: 'Text your day to log many spaces at once' }),
+      el('strong', { text: '💬 One shot: log many spaces in one sentence' }),
       el('span', { className: 'muted', text: '“500ml water, dal rice lunch, 250 on auto, 30 min gym…”' }),
     ]),
     el('span', { className: 'dump-bar__mic', 'aria-hidden': 'true', text: '🎙️' }),
   ]);
 
-  root.append(bubble, dump, storyRings(day, (i) => openStories(i, redraw)));
+  // ✏️ Your pinned note (1 Dec 2026), shown under the buddy's bubble.
+  const pin = await pinnedNoteCard();
+  root.append(bubble, ...(pin ? [pin] : []), dump, storyRings(day, (i) => openStories(i, redraw)));
 
   if (sleepCard) root.append(sleepCard);
 
@@ -409,3 +411,31 @@ export async function renderHome(root, { name = '', order, installSlot, sleepCar
   root.append(readingBanner(), section, installSlot);
 }
 
+
+// ---------- ✏️ Pinned note (1 Dec 2026) ----------
+// Anything you like, pinned on Home. Saved in the "home" settings row (never synced).
+async function pinnedNoteCard() {
+  const { note = '' } = await getSettings('home', { note: '' });
+  if (!note.trim()) return null;
+  return el('button', { type: 'button', className: 'pinned-note', 'aria-label': 'Your pinned note. Tap to change it', onClick: () => openNoteSheet() }, [
+    el('span', { className: 'pinned-note__pin', 'aria-hidden': 'true', text: '📌' }),
+    el('p', { className: 'pinned-note__text', text: note }),
+  ]);
+}
+
+export async function openNoteSheet() {
+  const { bottomSheet, input } = await import('./ui.js');
+  const { saveSettings } = await import('./storage.js');
+  const { note = '' } = await getSettings('home', { note: '' });
+  const sheet = bottomSheet({ title: '✏️ Pin a note on Home', module: 'home' });
+  const box = input({ label: 'Your note', type: 'textarea', value: note, placeholder: 'A quote, a reminder, anything you like.' });
+  box.input.maxLength = 300;
+  const refresh = () => { if (!location.hash || location.hash === '#/' || location.hash === '#') window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  sheet.body.append(
+    box,
+    button({ label: '📌 Pin it', variant: 'primary', block: true, onClick: async () => { await saveSettings('home', { note: box.input.value.trim() }); sheet.close(); cheer('📌 Pinned on Home'); refresh(); } }),
+    note ? button({ label: 'Unpin', variant: 'ghost', block: true, onClick: async () => { await saveSettings('home', { note: '' }); sheet.close(); refresh(); } }) : null,
+  );
+  sheet.open();
+  setTimeout(() => box.input.focus(), 100);
+}

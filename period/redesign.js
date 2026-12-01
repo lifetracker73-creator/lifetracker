@@ -103,8 +103,8 @@ export async function forecastExtras() {
     children: [el('div', { className: 'stack' }, rows.map((r, i) => el('div', { className: 'forecast-row' }, [
       el('span', { className: 'forecast-row__n', text: String(i + 1) }),
       el('div', { className: 'forecast-row__text' }, [
-        el('strong', { text: `🩸 ${formatDate(r.start)} → ${formatDate(r.end)}` }),
-        el('span', { className: 'muted', text: `🥚 Ovulation est. ${formatDate(r.ovulation)} · ${daysBetween(today(), r.start) > 0 ? `in ${daysBetween(today(), r.start)} days` : 'any day now'}` }),
+        el('strong', { text: `${formatDate(r.start)} → ${formatDate(r.end)}` }),
+        el('span', { className: 'muted', text: `Ovulation est. ${formatDate(r.ovulation)} · ${daysBetween(today(), r.start) > 0 ? `in ${daysBetween(today(), r.start)} days` : 'any day now'}` }),
       ]),
     ])))],
   })];

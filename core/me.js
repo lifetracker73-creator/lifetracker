@@ -1,13 +1,13 @@
-// 🍄 Me (RD-5): your profile hub. Level and XP bar, streak with 🛡️ Grace Shields, Cozy Night mode,
+// 🍄 Me (RD-5): your profile hub. Level and Aura points (AP) bar, streak with 🛡️ Grace Shields, Cozy Night mode,
 // humor vibe, "Show live bias toasts", the Life Receipt, and below them every setting that used to
 // live on the ⚙️ Settings screen (profile, buddy, order of spaces, appearance, Google Sync, privacy,
 // notifications, backup and export, about your data).
-import { el, card, button, progressBar } from './ui.js';
+import { el, card, button, progressBar, bottomSheet } from './ui.js';
 import { buddy, withName } from './buddy.js';
 import { getSettings } from './storage.js';
 import { isDark, setAppearance } from './appearance.js';
 import { xpInfo, streakInfo, XP_PER_LEVEL, MAX_SHIELDS } from './xp.js';
-import { getHumor, setHumor, cheer, quip, bias } from './fx.js';
+import { getHumor, setHumor, cheer, quip } from './fx.js';
 
 // A row with a label, a small note and an ON/OFF (or two-choice) pill on the right.
 function toggleRow({ title, note, value, labels = ['ON', 'OFF'], onToggle }) {
@@ -50,12 +50,12 @@ async function heroCard() {
       onClick: async () => { friend.hop(); cheer(await quip('mascot')); },
     }, [friend]),
     el('h2', { className: 'me-hero__name', text: `${name.trim() || 'You'} · Level ${xp.level}` }),
-    el('p', { className: 'muted me-hero__xp', text: `${xp.intoLevel}/${XP_PER_LEVEL} XP · ${xp.toNext} to Level ${xp.level + 1}` }),
-    progressBar({ value: xp.intoLevel, max: XP_PER_LEVEL, label: 'XP to next level' }),
+    el('p', { className: 'muted me-hero__xp', text: `${xp.intoLevel}/${XP_PER_LEVEL} AP · ${xp.toNext} Aura points to Level ${xp.level + 1}` }),
+    progressBar({ value: xp.intoLevel, max: XP_PER_LEVEL, label: 'Aura points to next level' }),
     el('div', { className: 'me-hero__stats' }, [
       el('div', { className: 'mini-card' }, [el('div', { className: 'metric__value', text: `🔥 ${st.streak}` }), el('div', { className: 'metric__label', text: 'Day streak' })]),
       el('div', { className: 'mini-card' }, [shields, el('div', { className: 'metric__label', text: 'Grace Shields' })]),
-      el('div', { className: 'mini-card' }, [el('div', { className: 'metric__value', text: `+${xp.todayXp}` }), el('div', { className: 'metric__label', text: 'XP today' })]),
+      el('div', { className: 'mini-card' }, [el('div', { className: 'metric__value', text: `+${xp.todayXp}` }), el('div', { className: 'metric__label', text: 'Aura today' })]),
     ]),
     el('p', { className: 'muted me-hero__note', text: 'Every 7 days in a row earns a 🛡️ shield (up to 3). If you miss a day, a shield keeps your streak safe, and 🪫 Low-Battery days are always protected.' }),
     receipt,
@@ -72,16 +72,12 @@ async function vibeCard() {
         value: isDark(), onToggle: (on) => setAppearance({ mode: on ? 'dark' : 'light' }),
       }),
       toggleRow({
-        title: '🎬 App humor vibe', note: 'Sitcom wit (never the same joke twice in a row) or soft & calm',
-        value: humor.mode !== 'calm', labels: ['Sitcom Wit', 'Soft & Calm'],
+        title: '🎬 App humor vibe', note: 'Playful jokes, puns and pop-culture nods (never the same one twice in a row) or soft & calm',
+        value: humor.mode !== 'calm', labels: ['Witty', 'Soft & Calm'],
         onToggle: async (on) => {
           await setHumor({ mode: on ? 'sitcom' : 'calm' });
-          cheer(on ? '🎬 Sitcom Wit ON — “I declare… FUN!”' : '🌿 Soft & Calm mode on');
+          cheer(on ? '😄 Witty mode on — let the puns begin!' : '🌿 Soft & Calm mode on');
         },
-      }),
-      toggleRow({
-        title: '🧠 Show live bias toasts', note: 'See which behaviour idea is helping you, as you use the app',
-        value: humor.biasToasts, onToggle: async (on) => { await setHumor({ biasToasts: on }); if (on) bias('reward'); },
       }),
       toggleRow({
         title: '🎙️ Voice typing in "Text your day"',
@@ -92,9 +88,57 @@ async function vibeCard() {
   });
 }
 
+// 🔒 PIN lock (PRIV-3) and 🌙 discreet mode (PRIV-4).
+async function lockCard() {
+  const lock = await import('./lock.js');
+  const s = await lock.loadLock();
+  const box = el('div', { className: 'stack' });
+  let cardEl = null;
+  const redraw = async () => { cardEl?.replaceWith(await lockCard()); };
+  const setPinFlow = (title, done) => {
+    const sheet = bottomSheet({ title, module: 'home' });
+    let first = null;
+    lock.pinPad(sheet.body, {
+      title: 'Choose a 4-digit PIN',
+      onDone: async (pin, fail) => {
+        if (!first) { first = pin; sheet.body.querySelector('.pin__title').textContent = 'Type it once more'; return; }
+        if (pin !== first) { first = null; sheet.body.querySelector('.pin__title').textContent = 'Choose a 4-digit PIN'; fail('They didn\'t match. Start again.'); return; }
+        await lock.setPin(pin);
+        sheet.close();
+        cheer('🔒 PIN saved');
+        done?.();
+      },
+    });
+    sheet.open();
+  };
+  if (!s.pinHash) {
+    box.append(
+      el('p', { className: 'muted', text: 'Lock 🩺 Medical log and/or the 🌸 Period tracker with one 4-digit PIN. Only a scrambled version is saved, on this phone only.' }),
+      button({ label: '🔒 Set a PIN', variant: 'primary', block: true, onClick: () => setPinFlow('🔒 Set a PIN', redraw) }),
+    );
+  } else {
+    box.append(
+      toggleRow({ title: '🌸 Lock the Period tracker', value: s.lockPeriod, onToggle: (on) => lock.saveLock({ lockPeriod: on }) }),
+      toggleRow({ title: '🩺 Lock the Medical log', value: s.lockMedical, onToggle: (on) => lock.saveLock({ lockMedical: on }) }),
+      el('div', { className: 'btn-row' }, [
+        button({ label: 'Change PIN', variant: 'secondary', onClick: () => setPinFlow('🔒 New PIN', redraw) }),
+        button({ label: 'Remove PIN', variant: 'ghost', onClick: async () => { await lock.removePin(); cheer('PIN removed'); redraw(); } }),
+        button({ label: 'Lock now', variant: 'ghost', onClick: () => { lock.lockAll(); cheer('🔒 Locked'); } }),
+      ]),
+      el('p', { className: 'muted', text: 'Asked when the space opens; stays open until the app is closed or away for 5 minutes. It stops casual peeking; it is not encryption.' }),
+    );
+  }
+  box.append(toggleRow({
+    title: '🌙 Discreet mode', note: 'Calls the Period tracker "Cycle 🌙" on Home, Spaces, the ➕ menu, the buddy and notifications, with neutral words.',
+    value: s.discreet, onToggle: async (on) => { await lock.saveLock({ discreet: on }); cheer(on ? '🌙 Discreet mode on' : 'Discreet mode off'); },
+  }));
+  cardEl = card({ title: '🔒 PIN lock & discreet mode', children: [box] });
+  return cardEl;
+}
+
 export async function render(root) {
-  const [hero, vibe] = await Promise.all([heroCard(), vibeCard()]);
-  root.append(hero, vibe, el('h3', { className: 'eyebrow me-settings-title', text: '⚙️ Settings & your data' }));
+  const [hero, vibe, lockBox] = await Promise.all([heroCard(), vibeCard(), lockCard()]);
+  root.append(hero, vibe, lockBox, el('h3', { className: 'eyebrow me-settings-title', text: '⚙️ Settings & your data' }));
   const settings = await import('./settings.js');
   await settings.render(root);
   root.append(el('p', { className: 'muted me-footnote', text: withName('{name} keeps everything on this phone. 🍄') }));

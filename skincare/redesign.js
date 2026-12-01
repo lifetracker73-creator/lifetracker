@@ -13,6 +13,8 @@ import { today, formatDate, isoToKolkata } from '../core/dates.js';
 import { formatMoney, parseMoney, formatNumber } from '../core/format.js';
 import { quip, cheer, floatXp, bias } from '../core/fx.js';
 import { quickExpense } from '../core/moneylink.js';
+import { sleepMinutes } from '../core/dates.js';
+import { getSettings } from '../core/storage.js';
 import { dayFacts } from '../core/synergy.js';
 import * as fo from '../core/findout.js';
 import { expiryAlert, expiryDate, routineStats, ratingInfo } from '../core/skincare.js';
@@ -202,10 +204,38 @@ export async function photosExtras(redraw) {
     redraw();
   });
   const grid = el('div', { className: 'photo-grid' });
+  // SKN-7: ↔️ Compare — tap two photos to see them side by side.
+  let comparing = false;
+  const picked = [];
+  const dateOf = (r) => formatDate(isoToKolkata(r.createdAt).slice(0, 10));
+  const compareNote = el('p', { className: 'muted', hidden: true, text: 'Tap two photos to compare them.' });
+  const compareBtn = button({
+    label: '↔️ Compare two', variant: 'secondary', block: true,
+    onClick: () => { comparing = !comparing; picked.length = 0; compareNote.hidden = !comparing; compareBtn.lastChild.textContent = comparing ? 'Cancel compare' : '↔️ Compare two'; grid.querySelectorAll('.photo-tile').forEach((t) => t.classList.remove('is-picked')); },
+  });
+  const showCompare = () => {
+    const [a, b] = picked.map((p) => p.r).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+    const urlOf = (r) => picked.find((p) => p.r === r).tile.dataset.url || '';
+    const sheet = bottomSheet({ title: '↔️ Before & after', module: 'skincare' });
+    sheet.body.append(el('div', { className: 'photo-compare' }, [a, b].map((r) => el('figure', {}, [
+      el('img', { src: urlOf(r), alt: `Skin photo from ${dateOf(r)}` }), el('figcaption', { text: dateOf(r) }),
+    ]))), el('p', { className: 'muted', text: `${daysApart(a, b)} days apart` }));
+    sheet.open();
+    comparing = false; picked.length = 0; compareNote.hidden = true; compareBtn.lastChild.textContent = '↔️ Compare two';
+    grid.querySelectorAll('.photo-tile').forEach((t) => t.classList.remove('is-picked'));
+  };
+  const daysApart = (a, b) => Math.round((new Date(b.createdAt) - new Date(a.createdAt)) / 86400000);
   for (const r of rows) {
     const tile = el('button', { type: 'button', className: 'photo-tile', 'aria-label': `Photo from ${formatDate(isoToKolkata(r.createdAt).slice(0, 10))}` }, [el('span', { className: 'photo-tile__date', text: formatDate(isoToKolkata(r.createdAt).slice(0, 10)).split(' ').slice(0, 2).join(' ') })]);
     getFile(r.id).then((f) => { if (f) { const url = URL.createObjectURL(new Blob([f.data], { type: f.type })); tile.style.backgroundImage = `url("${url}")`; tile.dataset.url = url; } });
     tile.addEventListener('click', () => {
+      if (comparing) {
+        if (picked.some((p) => p.r === r)) return;
+        picked.push({ r, tile });
+        tile.classList.add('is-picked');
+        if (picked.length === 2) showCompare();
+        return;
+      }
       const sheet = bottomSheet({ title: `📸 ${formatDate(isoToKolkata(r.createdAt).slice(0, 10))}`, module: 'skincare' });
       sheet.body.append(
         el('img', { className: 'attach-view', src: tile.dataset.url || '', alt: 'Skin progress photo' }),
@@ -221,9 +251,86 @@ export async function photosExtras(redraw) {
       children: [el('div', { className: 'stack' }, [
         el('p', { className: 'muted', text: '🔒 Photos stay on this phone only: never sent to Google, never in Excel or backups. If you clear the app or change phones, they are gone.' }),
         button({ label: '📸 Add photo', variant: 'primary', block: true, onClick: () => picker.click() }), picker,
+        rows.length > 1 ? compareBtn : null, compareNote,
         rows.length ? grid : el('p', { className: 'muted', text: 'No photos yet. Same light, same angle each week works best.' }),
       ])],
     }),
   ];
 }
 
+
+// ---------- 📊 SKN-6: patterns (simple rules, no AI) ----------
+// Only with enough data: at least 14 skin checks and 5 days in each group. Cycle-phase rows are hidden while the
+// Period tracker is PIN-locked, and use neutral words in discreet mode.
+const MIN_CHECKS = 14;
+const MIN_GROUP = 5;
+const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+
+export async function patternCards() {
+  const [checks, nights, water, waterS, sleepS, lock, cycle] = await Promise.all([
+    listAll('skinChecks'), listAll('sleep'), listAll('water'), getSettings('water', { dailyGoalMl: 2500 }),
+    getSettings('sleep', { targetHours: 8 }), import('../core/lock.js'), import('../core/cycle.js'),
+  ]);
+  const rated = checks.filter((c) => Number(c.rating) > 0);
+  if (rated.length < MIN_CHECKS) {
+    return [card({ title: '📊 Skin patterns', module: 'skincare', children: [el('p', { className: 'muted', text: `Patterns appear after ${MIN_CHECKS} skin checks (you have ${rated.length}). Rate your skin on Today — one tap a day.` })] })];
+  }
+  const face = (v) => `${ratingInfo(Math.round(v))?.emoji || '🙂'} ${formatNumber(v, 1)}`;
+  const rows = [];
+  const compare = (emoji, label, yesWord, noWord, test) => {
+    const yes = rated.filter((c) => test(c.date) === true).map((c) => Number(c.rating));
+    const no = rated.filter((c) => test(c.date) === false).map((c) => Number(c.rating));
+    if (yes.length < MIN_GROUP || no.length < MIN_GROUP) {
+      rows.push(el('div', { className: 'calm-row' }, [el('span', { className: 'calm-row__emoji', text: emoji }), el('div', { className: 'calm-row__text' }, [el('span', { className: 'calm-row__title', text: label }), el('span', { className: 'muted', text: `Needs ${MIN_GROUP} days on each side (now ${yes.length} and ${no.length}).` })])]));
+      return;
+    }
+    rows.push(el('div', { className: 'calm-row' }, [
+      el('span', { className: 'calm-row__emoji', text: emoji }),
+      el('div', { className: 'calm-row__text' }, [el('span', { className: 'calm-row__title', text: label }), el('span', { className: 'muted', text: `${yesWord}: ${face(avg(yes))} · ${noWord}: ${face(avg(no))}` })]),
+    ]));
+  };
+  // 😴 Sleep: the night that ended on the morning of the check.
+  const target = (Number(sleepS.targetHours) || 8) * 60;
+  const nightOn = new Map(nights.map((n) => [n.date, n]));
+  compare('😴', 'Skin vs sleep', 'After enough sleep', 'After short nights', (d) => {
+    const n = nightOn.get(d);
+    if (!n) return null;
+
+    return sleepMinutes(n.bedTime, n.wakeTime) >= target;
+  });
+  // 💧 Water: met the goal that day or not.
+  const goal = Number(waterS.dailyGoalMl) || 2500;
+  const ml = new Map();
+  for (const w of water) ml.set(w.date, (ml.get(w.date) || 0) + (Number(w.amountMl) || 0));
+  compare('💧', 'Skin vs water', 'Water goal met', 'Below goal', (d) => (ml.has(d) ? ml.get(d) >= goal : null));
+  // 🌸 Cycle phase (hidden while the Period tracker is locked).
+  if (!lock.isLocked('period')) {
+    const periods = await cycle.loadPeriods();
+    if (periods.length) {
+      const byPhase = {};
+      const acne = {};
+      const days = await listAll('periodDays');
+      const acneDays = new Set([...checks.filter((c) => (c.tags || []).includes('acne')).map((c) => c.date), ...days.filter((p) => (p.symptoms || []).includes('acne')).map((p) => p.date)]);
+      for (const c of rated) {
+        const ph = cycle.phaseOn(periods, c.date)?.phase;
+        if (!ph) continue;
+        (byPhase[ph] = byPhase[ph] || []).push(Number(c.rating));
+      }
+      for (const d of acneDays) {
+        const ph = cycle.phaseOn(periods, d)?.phase;
+        if (ph) acne[ph] = (acne[ph] || 0) + 1;
+      }
+      const shown = Object.entries(byPhase).filter(([, xs]) => xs.length >= MIN_GROUP);
+      const word = (ph) => lock.neutral(cycle.PHASES[ph]?.word || ph);
+      rows.push(el('div', { className: 'calm-row' }, [
+        el('span', { className: 'calm-row__emoji', text: lock.isDiscreet() ? '🌙' : '🌸' }),
+        el('div', { className: 'calm-row__text' }, [
+          el('span', { className: 'calm-row__title', text: lock.neutral('Skin by cycle phase') }),
+          el('span', { className: 'muted', text: shown.length ? shown.map(([ph, xs]) => `${word(ph)} ${face(avg(xs))}`).join(' · ') : `Needs ${MIN_GROUP} checks in a phase.` }),
+          Object.keys(acne).length ? el('span', { className: 'muted', text: `Acne days: ${Object.entries(acne).map(([ph, n]) => `${word(ph)} ${n}`).join(' · ')}` }) : null,
+        ]),
+      ]));
+    }
+  }
+  return [card({ title: '📊 Skin patterns', module: 'skincare', children: [el('div', { className: 'stack' }, [...rows, el('p', { className: 'muted', text: 'Average skin rating (1–4) in each group. Patterns, not proof.' })])] })];
+}

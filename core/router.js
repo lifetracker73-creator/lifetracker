@@ -9,6 +9,7 @@
 
 import { modules, emptyState } from './ui.js';
 import { screenBuddy } from './buddy.js';
+import { isLocked, unlockScreen } from './lock.js';
 
 /** The current address without "#/", split into parts. "#/water/history" -> ['water', 'history'] */
 export function currentPath() {
@@ -60,6 +61,11 @@ export function startRouter({ outlet, home, onChange, screens = {} }) {
       return;
     }
     // 🍄 A module screen starts with the buddy in that module's outfit (REFINE-3).
+    // PRIV-3: a PIN-locked space asks for the PIN first.
+    if (isLocked(name)) {
+      await unlockScreen(outlet, name);
+      if (ticket !== latest) return;
+    }
     if (modules[name]) outlet.append(screenBuddy(name));
     try {
       await render(outlet, { path: rest });

@@ -9,10 +9,13 @@ import { list, listByDate, listByDateRange, add, update, remove, restore, getSet
 import { today, daysBetween, formatDate, addDays, addMonths, nowTime, formatTime } from './dates.js';
 import { notificationState, notify, showBanner } from './notify.js';
 import { toast } from './ui.js';
+import { neutral, isDiscreet } from './lock.js';
 
 /** Always shown on the Today tab, the Calendar and the doctor export. */
-export const ESTIMATE_NOTE = 'Predictions are estimates. Don’t rely on them for contraception. See a doctor if your '
-  + 'cycles are very irregular, shorter than 21 days, longer than 35 days, or your period lasts more than 7 days.';
+export const ESTIMATE_NOTE = 'This is a personal tracker, not medical advice. Dates and windows are simple estimates from what you log, '
+  + 'so they can be wrong — don’t use them for contraception or to plan a pregnancy, or to diagnose anything. '
+  + 'Please see a doctor if anything worries you, for example if your cycles are very irregular, shorter than 21 days, '
+  + 'longer than 35 days, or your period lasts more than 7 days.';
 
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -427,9 +430,9 @@ async function checkReminders() {
   if (due) {
     await saveSettingsValues({ expectNotifiedFor: due.key });
     await notify({
-      title: expectWords(due.daysUntil),
+      title: neutral(expectWords(due.daysUntil)), // PRIV-4: "Next cycle in ~2 days" in discreet mode
       body: `Estimated for ${formatDate(due.next)}. Predictions are estimates.`,
-      emoji: '🌸', path: 'period/cycles', tag: `period-expect-${due.key}`,
+      emoji: isDiscreet() ? '🌙' : '🌸', path: 'period/cycles', tag: `period-expect-${due.key}`,
     });
   }
   // 💊 Daily pill: a phone notification once a day, and a banner with "✓ Taken" in the app.

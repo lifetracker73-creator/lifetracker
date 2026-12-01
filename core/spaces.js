@@ -7,6 +7,7 @@ import { today, monthStart, weekStart } from './dates.js';
 import { formatMl, formatMoney } from './format.js';
 import { TILE_STATS } from './home.js';
 import * as skin from './skincare.js';
+import { isLocked, neutral } from './lock.js';
 
 export const GROUPS = [
   { key: 'core', label: 'Daily Core', emoji: '☀️', spaces: ['water', 'food', 'money', 'tasks', 'sleep'] },
@@ -74,9 +75,11 @@ const STATUS = {
 
 /** Live status text for a space's pill. */
 export async function spaceStatus(key, day = today()) {
+  if (isLocked(key)) return '🔒 Locked'; // PRIV-3
   try {
     const fn = STATUS[key] || TILE_STATS[key];
-    return fn ? (await fn(day)) || '' : '';
+    const text = fn ? (await fn(day)) || '' : '';
+    return key === 'period' ? neutral(text) : text; // PRIV-4
   } catch (err) {
     console.error(err);
     return '';

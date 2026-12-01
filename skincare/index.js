@@ -182,7 +182,7 @@ export async function render(root, { path = [] } = {}) {
     const draw = {
       today: () => todayTab({ goTo }),
       products: async () => [...await rd.shelfExtras(redraw), ...await productsTab({ goTo })],
-      insights: () => rd.insightsExtras(), // the old "coming soon" note is replaced
+      insights: async () => [...await rd.insightsExtras(), ...await rd.patternCards()], // SKN-6: patterns too
       photos: () => rd.photosExtras(redraw),
     }[key];
     const nodes = await draw();

@@ -10,6 +10,7 @@ import { readiness, gaps, weekScores, scoreWords, GYM_BONUS } from './synergy.js
 import { logDays } from './xp.js';
 import { cheer, bias } from './fx.js';
 import { SPACE_KEYS } from './spaces.js';
+import { isLocked } from './lock.js';
 
 const PILLARS = [
   ['food', '🍱', 'Food'], ['water', '💧', 'Water'], ['gym', '🏋️', 'Move'], ['sleep', '😴', 'Sleep'],
@@ -89,7 +90,7 @@ async function weekCard() {
 
 async function spacesWeekCard() {
   const from = addDays(today(), -6);
-  const per = await Promise.all(SPACE_KEYS.map(async (key) => {
+  const per = await Promise.all(SPACE_KEYS.filter((key) => !isLocked(key)).map(async (key) => { // PRIV-3: locked spaces hidden
     const store = {
       water: 'water', food: 'foodLog', money: 'expenses', sleep: 'sleep', skincare: 'skinRoutines', gym: 'gymSessions',
       weight: 'weight', medical: 'visits', period: 'periodDays', reading: 'checkins', findout: 'findoutScreen', tasks: null, philosophy: 'thoughts',

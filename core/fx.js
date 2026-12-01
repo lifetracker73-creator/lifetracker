@@ -1,11 +1,12 @@
 // 🎬 Humor engine, cheer toasts, confetti and "bias toasts" (RD-6).
-// Two humor vibes, picked in 🍄 Me: 🎬 Sitcom Wit (default) and 🌿 Soft & Calm.
+// Two humor vibes, picked in 🍄 Me: 😄 Witty (default) and 🌿 Soft & Calm.
 // Anti-repeat rule: the last line used in each group is remembered (in the "humor" settings row,
 // never synced), so the same line never plays twice in a row, even after closing the app.
 import { el } from './ui.js';
 import { getSettings, saveSettings } from './storage.js';
+import { countFor, lineFor } from './jokes.js';
 
-export const SITCOM = {
+export const WITTY = {
   mascot: [
     'Could you BE any more put-together today?',
     'I declare… PRODUCTIVITY!',
@@ -209,15 +210,19 @@ export async function setHumor(changes) {
  */
 export async function quip(group, vars = {}, fallback = '') {
   const p = await prefs();
-  const pool = (p.mode === 'calm' ? CALM : SITCOM)[group] || SITCOM[group];
-  if (!pool?.length) return fallback;
+  const calm = p.mode === 'calm';
+  // Witty: the hand-written classics plus the big opener × ending library in jokes.js (thousands per moment).
+  const classics = (calm ? CALM : WITTY)[group] || WITTY[group] || [];
+  const total = classics.length + (calm ? 0 : countFor(group));
+  if (!total) return fallback;
   const key = `${p.mode}:${group}`;
   const lastIdx = p.last?.[key];
-  let idx = Math.floor(Math.random() * pool.length);
-  if (pool.length > 1 && idx === lastIdx) idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+  let idx = Math.floor(Math.random() * total);
+  if (total > 1 && idx === lastIdx) idx = (idx + 1 + Math.floor(Math.random() * (total - 1))) % total;
   p.last = { ...(p.last || {}), [key]: idx };
   saveSettings('humor', p).catch((err) => console.error(err));
-  return Object.entries(vars).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, String(v)), pool[idx]);
+  const text = idx < classics.length ? classics[idx] : lineFor(group, idx - classics.length);
+  return Object.entries(vars).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, String(v)), text);
 }
 
 // ---------- confetti ----------
@@ -249,11 +254,11 @@ export function confetti({ from, count = 36 } = {}) {
   setTimeout(() => layer.remove(), 1400);
 }
 
-/** "+10 XP" floating up from an element (or the middle). */
+/** "+10 AP" (Aura points) floating up from an element (or the middle). */
 export function floatXp(amount, from) {
   if (!amount) return;
   const r = from?.getBoundingClientRect?.();
-  const tag = el('span', { className: 'fx-xp', 'aria-hidden': 'true', text: `+${amount} XP` });
+  const tag = el('span', { className: 'fx-xp', 'aria-hidden': 'true', text: `+${amount} AP` }); // AP = Aura points (was XP)
   tag.style.left = `${r ? r.left + r.width / 2 : window.innerWidth / 2}px`;
   tag.style.top = `${r ? r.top : window.innerHeight / 2}px`;
   document.body.append(tag);
@@ -279,28 +284,5 @@ export async function cheerQuip(group, { vars, burst = false, fallback } = {}) {
   cheer(await quip(group, vars, fallback), { burst });
 }
 
-// ---------- 🧠 Psychology X-Ray: which behavioural principle just fired (Me → Show live bias toasts) ----------
-export const BIASES = {
-  fogg: ['Fogg ability', '1–2 taps, so logging takes almost no effort.'],
-  endowed: ['Endowed progress', 'You start part-way there, so finishing feels close.'],
-  zeigarnik: ['Zeigarnik effect', 'Open rings nudge you to close them.'],
-  framing: ['Positive framing', 'Shown as what you can do, not what you did wrong.'],
-  loss: ['Loss aversion + grace', 'Streaks matter, but a shield forgives one miss.'],
-  reward: ['Variable reward', 'A surprise line or burst keeps it fun.'],
-  combo: ['Combo reward', 'Logging many spaces at once feels like a win.'],
-  disclosure: ['Progressive disclosure', 'Optional details stay tucked away.'],
-  peakEnd: ['Peak-end rule', 'A happy ending (your receipt) is what you remember.'],
-};
-let biasTimer = null;
-export async function bias(key) {
-  const p = await prefs();
-  if (!p.biasToasts || !BIASES[key]) return;
-  const [name, why] = BIASES[key];
-  document.querySelector('.bias-toast')?.remove();
-  clearTimeout(biasTimer);
-  const box = el('div', { className: 'bias-toast', role: 'status' }, [
-    el('strong', { text: `🧠 ${name}` }), el('span', { text: why }),
-  ]);
-  document.body.append(box);
-  biasTimer = setTimeout(() => box.remove(), 3200);
-}
+/** Removed 1 Dec 2026 ("Show live bias toasts" is gone); kept as a no-op so existing calls stay simple. */
+export function bias() {}
