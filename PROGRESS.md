@@ -2857,3 +2857,9 @@ error, Home note / rings / aura buttons, Me without bias toasts and order of spa
   face on a soft lavender-to-pink background, drawn from the app's own buddy picture. No hidden metadata in the images.
 - The install colours follow the new cream canvas (#fffbf7). Files: `icons/*.png`, `manifest.webmanifest`, `sw.js`.
 - Your phone may keep showing the old icon until the app is removed and added to the Home Screen again.
+
+## Self-repair when a screen fails (1 Dec 2026)
+- If a screen can't be drawn (usually an older saved copy of the app on the phone), the app now fetches its newest
+  version by itself and reloads. If that doesn't help, it shows the error details and a "🔄 Repair app" button that
+  clears only the saved copy of the app files (not your entries) and reloads.
+- Files: `core/router.js`, `core/styles.css`.

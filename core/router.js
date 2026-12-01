@@ -48,7 +48,7 @@ export function startRouter({ outlet, home, onChange, screens = {} }) {
         render = (screens[name] ? await screens[name]() : await import(`../${name}/index.js`)).render;
       } catch (err) {
         console.error(err);
-        failed = true;
+        failed = err;
       }
     }
     if (ticket !== latest) return; // the user already moved to another screen
@@ -57,7 +57,7 @@ export function startRouter({ outlet, home, onChange, screens = {} }) {
     outlet.replaceChildren();
     window.scrollTo(0, 0);
     if (failed) {
-      outlet.append(emptyState({ emoji: '😿', title: "Couldn't open this screen", text: 'Please try again.' }));
+      outlet.append(brokenScreen("Couldn't open this screen", failed));
       return;
     }
     // 🍄 A module screen starts with the buddy in that module's outfit (REFINE-3).
@@ -71,7 +71,7 @@ export function startRouter({ outlet, home, onChange, screens = {} }) {
       await render(outlet, { path: rest });
     } catch (err) {
       console.error(err);
-      outlet.replaceChildren(emptyState({ emoji: '😿', title: 'Something went wrong', text: 'Please try again.' }));
+      outlet.replaceChildren(brokenScreen('Something went wrong', err));
       return;
     }
     // RD-3: tell the ➕ button the screen is drawn (it may want to open the add form on it).
@@ -80,4 +80,46 @@ export function startRouter({ outlet, home, onChange, screens = {} }) {
 
   window.addEventListener('hashchange', show);
   return show();
+}
+
+// 1 Dec 2026: when a screen can't be drawn, the app first tries to fetch its newest version by itself (an
+// older saved copy is the usual cause). If that doesn't help, it shows the error and a "🔄 Repair app" button
+// that clears only the saved copy of the app files (never your entries) and reloads.
+let triedUpdate = false;
+async function tryUpdate() {
+  if (triedUpdate || !('serviceWorker' in navigator)) return;
+  triedUpdate = true;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    await reg.update();
+    const worker = reg.waiting || reg.installing;
+    if (!worker) return;
+    const go = () => { worker.postMessage('SKIP_WAITING'); };
+    if (worker.state === 'installed') go(); else worker.addEventListener('statechange', () => { if (worker.state === 'installed') go(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  } catch (err) { console.error(err); }
+}
+
+export async function repairApp() {
+  try {
+    for (const reg of await navigator.serviceWorker?.getRegistrations?.() || []) await reg.unregister();
+    for (const key of await caches.keys()) await caches.delete(key);
+  } catch (err) { console.error(err); }
+  location.reload();
+}
+
+function brokenScreen(title, err) {
+  tryUpdate();
+  const box = emptyState({ emoji: '😿', title, text: 'Getting the newest version… If this stays, tap Repair app. Your entries are safe.' });
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn--primary';
+  btn.textContent = '🔄 Repair app';
+  btn.addEventListener('click', repairApp);
+  const detail = document.createElement('p');
+  detail.className = 'muted broken__detail';
+  detail.textContent = `Details: ${err?.name || 'Error'} — ${String(err?.message || err || '').slice(0, 160)}`;
+  box.append(btn, detail);
+  return box;
 }

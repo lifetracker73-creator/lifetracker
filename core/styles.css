@@ -3053,3 +3053,4 @@ a.btn { text-decoration: none; }
 .aura__actions { gap: 6px; }
 .aura__actions .btn { padding: 0 12px; font-size: var(--font-size-xs); }
 .receipt__actions .btn { padding: 0 12px; }
+.broken__detail { margin: var(--space-2) 0 0; font-size: var(--font-size-xs); overflow-wrap: anywhere; }
