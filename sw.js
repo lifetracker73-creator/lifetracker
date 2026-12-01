@@ -65,6 +65,7 @@ const FILES = [
   './money/lent.js',
   './money/daily.js',
   './money/redesign.js',
+  './sleep/redesign.js',
   './tasks/index.js',
   './reading/index.js',
   './medical/index.js',

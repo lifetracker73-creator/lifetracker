@@ -2596,3 +2596,22 @@ are all kept)
 **Saved data:** expenses may get `joy`; new drawers `incomes`, `savingsJars`, `frozenBuys` (from migration 12);
 money settings `usual` and `reality`; `me.noSpendDays`. Files: new `money/redesign.js`; `money/index.js` (tabs),
 `money/lent.js` (Ping etc.), `core/styles.css`, `sw.js`.
+
+## SLP-R1 + SLP-R2: 😴 Sleep redesign (1 Dec 2026)
+**Built** (bed/awake, cut-off, nights list with edit/delete and the longer history chart are kept)
+- Tabs 🌙 Tonight | ⚡ Naps | 📊 History | 🎯 Goal & Rules (`#/sleep/<tab>`).
+- Tonight: 🌙 Going to Bed opens from the bedtime window (9 pm to start), ☀️ I'm Awake from the wake-up window (5 am);
+  outside them a calm 🔒 note says when it opens, with "Log / Override anyway". The Home sleep card uses the same windows.
+  If a night was closed at the cut-off: amber "⏰ Auto-recorded at your … cut-off" banner with ✏️ Edit Wake-Up Time.
+  📅 Log Date & Time: sleep date, bedtime, wake date (rolls to the next day by itself), wake time, live duration,
+  rest quality 😫…😍 and optional factors (☕ Caffeine, 📱 Screen, ❄️ Cool room, 🍛 Late meal, 🏋️ Exercise, 😰 Stress).
+- Naps: live timer (Start / Stop & Save, keeps running if you leave), ⚡ 20m / 🌿 30m / 🌙 45m / 🛌 90m presets ending
+  now, custom length and start time, heads-up within 3 hours of bedtime, recent naps with delete/Undo.
+- History: 🏦 Sleep Bank (week surplus or catch-up vs goal, average, goal nights) and a tappable 7-day stacked chart
+  (night + naps, dashed goal line; tap a day for quality and factors).
+- Goal & Rules: goal stepper (½ h), bedtime window, wake-up window, cut-off (or switch it off / on).
+- ➕ Nap/Log: nap presets or 📅 Log a night.
+
+**Saved data:** nights may get `quality` (1–5) and `tags`; naps go in the new `naps` drawer; sleep settings get
+`bedWindow`, `awakeWindow`, `napStart`. The cut-off now starts at 10:30 for anyone who never set it (was 10:00).
+Files: new `sleep/redesign.js`; `sleep/index.js`, `core/styles.css`, `sw.js`.

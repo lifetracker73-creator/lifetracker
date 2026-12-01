@@ -3,7 +3,8 @@
 // woke up), list of nights, edit/delete with Undo. Plus a quick "Going to bed" / "I'm awake" pair and a
 // wake-up cut-off time: if "I'm awake" is forgotten, the wake time is set to the cut-off automatically.
 // SLP-2: history chart of hours slept (7/14/30 days) with the target line; average sleep, bed and wake time.
-import { card, button, input, list, listItem, emptyState, toast, el } from '../core/ui.js';
+import { card, button, input, list, listItem, emptyState, toast, el, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
 import {
   add, update, remove, restore, list as listAll, listByDate, getSettings, saveSettings,
 } from '../core/storage.js';
@@ -15,7 +16,8 @@ import { barChart } from '../core/charts.js';
 
 // wakeCutoff: 'HH:MM', or '' when switched off. pendingBedTime: 'YYYY-MM-DD HH:MM' after
 // "Going to bed" until the night is finished (kept in settings, so it's never a half-filled entry).
-const DEFAULTS = { targetHours: 8, wakeCutoff: '10:00', pendingBedTime: null };
+// SLP-R1: bedWindow / awakeWindow = when "Going to bed" and "I'm awake" switch on by themselves.
+const DEFAULTS = { targetHours: 8, wakeCutoff: '10:30', pendingBedTime: null, bedWindow: '21:00', awakeWindow: '05:00' };
 const DEFAULT_BED = '23:00';
 const DEFAULT_WAKE = '07:00';
 const MAX_MINUTES = 24 * 60;
@@ -63,10 +65,10 @@ function dateTimeFields(label, dt) {
 }
 
 // Saves a night on the morning it ended. One per night: replaces that morning's entry if there is one.
-async function saveNight(bedTime, wakeTime, autoWake) {
+async function saveNight(bedTime, wakeTime, autoWake, extra = {}) {
   const date = wakeTime.slice(0, 10);
   const [existing] = await listByDate('sleep', date);
-  const data = { date, bedTime, wakeTime, autoWake };
+  const data = { date, bedTime, wakeTime, autoWake, ...extra }; // SLP-R1: extra = { quality, tags }
   if (existing) await update('sleep', existing.id, data);
   else await add('sleep', data);
 }
@@ -133,9 +135,13 @@ async function wakeNow(settings, errorHint) {
   return { settings: await saveSleepSettings({ pendingBedTime: null }), finished: true };
 }
 
-// The Home card shows "Going to bed" from 10 pm to 6 am, and "I'm awake" from 6 am while a night is open.
-const BED_FROM_HOUR = 22;
-const AWAKE_FROM_HOUR = 6;
+// SLP-R1: "Going to bed" shows from your bedtime window (9 pm to start) until your wake-up window
+// (5 am to start); "I'm awake" shows from the first wake-up window after going to bed.
+function inBedWindow(settings, now = nowDateTime().slice(11)) {
+  const from = settings.bedWindow || '21:00';
+  const until = settings.awakeWindow || '05:00';
+  return from > until ? (now >= from || now < until) : (now >= from && now < until);
+}
 
 /** A small Sleep card for the Home screen (it hides itself when there is nothing to tap). */
 export async function homeCard() {
@@ -145,10 +151,9 @@ export async function homeCard() {
   const show = (on) => { box.style.display = on ? '' : 'none'; };
 
   function draw() {
-    const hour = currentHour();
     const bed = settings.pendingBedTime;
     show(true);
-    if (!bed && (hour >= BED_FROM_HOUR || hour < AWAKE_FROM_HOUR)) {
+    if (!bed && inBedWindow(settings)) {
       inner.replaceChildren(
         button({ label: '🌙 Going to bed', variant: 'primary', block: true, onClick: goToBed }),
         el('p', { className: 'progress-note', text: 'Tap when you go to bed, and "I\'m awake" in the morning. Your sleep is worked out and saved for you.' }),
@@ -157,10 +162,10 @@ export async function homeCard() {
       const sleeping = `😴 Sleeping since ${formatTime(bed.slice(11))}`;
       inner.replaceChildren(
         el('div', { className: 'progress-stats__amount', text: sleeping }),
-        // From the first 6 am after going to bed (not straight after tapping at 10:30 pm).
-        cutoffAfter(bed, `0${AWAKE_FROM_HOUR}:00`) <= nowDateTime()
+        // From the first wake-up window after going to bed (not straight after tapping at 10:30 pm).
+        cutoffAfter(bed, settings.awakeWindow || '05:00') <= nowDateTime()
           ? button({ label: "☀️ I'm awake", variant: 'primary', block: true, onClick: wakeUp })
-          : el('p', { className: 'progress-note', text: 'Sleep well 🌙 The "I\'m awake" button shows here from 6 am.' }),
+          : el('p', { className: 'progress-note', text: `Sleep well 🌙 The "I'm awake" button shows here from ${formatTime(settings.awakeWindow || '05:00')}.` }),
       );
     } else {
       show(false);
@@ -194,7 +199,7 @@ export async function homeCard() {
   return box;
 }
 
-export async function render(root) {
+export async function render(root, { path = [] } = {}) {
   let settings = await getSettings('sleep', DEFAULTS);
   let editingId = null;
   let entries = [];
@@ -503,28 +508,57 @@ export async function render(root) {
     toast({ message: 'Sleep goal saved 🎯' });
   });
 
-  root.append(el('div', { className: 'mod-sleep stack' }, [
-    card({ title: 'Bedtime', module: 'sleep', children: [tonightBox] }),
-    card({ title: 'Log a night', module: 'sleep', children: [form] }),
-    card({ title: 'Nights', children: [listBox] }),
-    card({ title: 'History', module: 'sleep', children: [el('div', { className: 'stack' }, [
+  // SLP-R1 / SLP-R2: tabs. The old Bedtime / Log a night / My goal / Wake-up cut-off cards are replaced by the
+  // new Tonight, 📅 Log Date & Time and Goal & Rules pieces (same saved settings); Nights and History stay.
+  const TABS = [{ key: 'tonight', label: '🌙 Tonight' }, { key: 'naps', label: '⚡ Naps' }, { key: 'history', label: '📊 History' }, { key: 'goal', label: '🎯 Goal & Rules' }];
+  const extrasFor = { tonight: rd.tonightExtras, naps: rd.napsExtras, history: rd.historyExtras, goal: rd.goalExtras };
+  const panels = {
+    tonight: [card({ title: 'Nights (tap ✏️ to edit)', children: [listBox] })],
+    naps: [],
+    history: [card({ title: 'Longer history', module: 'sleep', children: [el('div', { className: 'stack' }, [
       el('div', { className: 'stack' }, [
         el('p', { className: 'progress-note', text: 'Days to show' }),
         el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Days to show' }, rangeButtons),
       ]),
       chartBox,
       averagesBox,
-    ])] }),
-    card({ title: 'My goal', module: 'sleep', children: [targetForm] }),
-    card({ title: 'Wake-up cut-off', module: 'sleep', children: [cutoffForm] }),
-  ]));
+    ])] })],
+    goal: [],
+  };
+  let tab = TABS.some((t) => t.key === path[0]) ? path[0] : 'tonight';
+  const extrasBox = el('div', { className: 'stack' });
+  const panelBox = el('div', { className: 'stack' });
+  async function drawTab() {
+    extrasBox.replaceChildren(...await extrasFor[tab](() => drawTab()));
+    panelBox.replaceChildren(...panels[tab]);
+  }
+  const bar = subTabs({
+    tabs: TABS, active: tab, label: 'Sleep sections',
+    onChange: (key) => { tab = key; history.replaceState(null, '', `#/sleep${key === 'tonight' ? '' : `/${key}`}`); drawTab(); },
+  });
+  root.append(el('div', { className: 'mod-sleep stack' }, [bar, extrasBox, panelBox]));
+  const onData = async () => {
+    if (!bar.isConnected) { document.removeEventListener('sleepdata', onData); return; }
+    settings = await getSettings('sleep', DEFAULTS);
+    await refresh();
+    drawTab();
+  };
+  document.addEventListener('sleepdata', onData);
 
   await autoFinish();
   await refresh();
+  await drawTab();
 
   // While this screen is open, finish a forgotten night as soon as the cut-off passes.
   const timer = setInterval(async () => {
-    if (!listBox.isConnected) { clearInterval(timer); return; }
+    if (!bar.isConnected) { clearInterval(timer); return; }
     if (await autoFinish()) await refresh();
   }, 60 * 1000);
 }
+
+// SLP-R1 / SLP-R2: shared with sleep/redesign.js (Tonight, Naps, History, Goal & Rules, ➕ Nap/Log).
+export {
+  DEFAULTS, checkNight, cutoffAfter, saveNight, saveSleepSettings, finishIfPastCutoff, bedNow, wakeNow, inBedWindow,
+  minutesBetween, averageClock,
+};
+export { composer } from './redesign.js';
