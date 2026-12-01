@@ -6,7 +6,7 @@
 // breathing orb and 3 gentle micro-wins. Only your choices are saved (in the "me" settings row).
 import { el, button, modules, progressBar, progressRing, onLongPress } from './ui.js';
 import { list, listByDate, getSettings, add } from './storage.js';
-import { today, yesterday, currentHour, formatDate, nowTime, weekStart, sleepMinutes, formatDuration } from './dates.js';
+import { today, yesterday, currentHour, formatDate, nowTime, nowDateTime, weekStart, sleepMinutes, formatDuration } from './dates.js';
 import { formatMl, formatMoney, formatNumber } from './format.js';
 import { buddy, withName } from './buddy.js';
 import { todaySection, readingBanner } from './home.js';
@@ -148,7 +148,7 @@ function openStories(start, redraw) {
       for (const t of (d.due || []).slice(0, 4)) {
         act(`✓ ${t.title}`, async () => {
           const { update } = await import('./storage.js');
-          await update('tasks', t.id, { done: true, doneAt: new Date().toISOString() });
+          await update('tasks', t.id, { done: true, doneAt: nowDateTime() });
           after(await quip('taskDone'));
         });
       }

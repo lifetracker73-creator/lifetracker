@@ -41,7 +41,8 @@ export async function todayLog(day = today()) {
   for (const e of doses) push('medical', e, '💊 Medicine taken');
   for (const e of periodDays) push('period', e, '🌸 Day logged');
   for (const t of tasks) {
-    if (t.done && t.doneAt && isoToKolkata(t.doneAt).slice(0, 10) === day) push('tasks', { time: isoToKolkata(t.doneAt).slice(11, 16) }, `✅ ${t.title}`);
+    const dt = t.done && t.doneAt ? (String(t.doneAt).includes('T') ? isoToKolkata(t.doneAt) : String(t.doneAt)) : '';
+    if (dt.slice(0, 10) === day) push('tasks', { time: dt.slice(11, 16) }, `✅ ${t.title}`);
   }
   return rows.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }

@@ -4,6 +4,7 @@
 // TSK-3: reminders (`reminderAt`): a notification when due while the app is open, a banner for missed ones.
 // TSK-4: "Add to calendar" for a dated task: open Google Calendar, or save an .ics file for any calendar.
 import { card, button, input, list, listItem, emptyState, toast, el } from '../core/ui.js';
+import * as rd from './redesign.js';
 import { add, update, remove, restore, list as listAll, getSettings, saveSettings } from '../core/storage.js';
 import { today, addDays, daysBetween, formatDate, formatTime, nowDateTime, formatDateTime, monthEnd } from '../core/dates.js';
 import { notify, showBanner, notificationState, askPermission } from '../core/notify.js';
@@ -442,8 +443,35 @@ export function startReminders() {
   });
 }
 
-export async function render(root) {
+// Ticking off a repeating task also adds the next one. If that next one already exists
+// (e.g. ticked, unticked, ticked again), it isn't added twice.
+export async function addNextRepeat(task) {
+  const now = today();
+  const dueDate = nextDueDate(task, now);
+  const all = await listAll('tasks');
+  const already = all.some((t) => !t.done && t.id !== task.id && t.title === task.title
+    && repeatOf(t) === repeatOf(task) && t.dueDate === dueDate);
+  if (already) return null;
+  // The reminder keeps the same gap before the due moment (e.g. 10 min before 7:30 pm).
+  const reminderAt = task.reminderAt && task.dueDate
+    ? shiftMinutes(`${dueDate} ${task.dueTime || '00:00'}`, -minutesBetween(task.reminderAt, dueMoment(task)))
+    : null;
+  return add('tasks', {
+    title: task.title,
+    notes: task.notes || '',
+    dueDate,
+    dueTime: task.dueTime || null,
+    reminderAt,
+    priority: priorityOf(task),
+    repeat: repeatOf(task),
+    done: false,
+    doneAt: null,
+  });
+}
+
+export async function render(root, { path = [] } = {}) {
   let view = 'today';
+  let drawExtrasHook = null; // TSK-R1: set once the frog / focus / quick cards exist
   let editingId = null;
   let calendarId = null; // the task whose calendar choices are showing
   const listBox = el('div');
@@ -579,31 +607,6 @@ export async function render(root) {
     return el('li', { className: 'list-item' }, [el('div', { className: 'list-item__main' }, [editForm])]);
   }
 
-  // Ticking off a repeating task also adds the next one. If that next one already exists
-  // (e.g. ticked, unticked, ticked again), it isn't added twice.
-  async function addNextRepeat(task) {
-    const now = today();
-    const dueDate = nextDueDate(task, now);
-    const all = await listAll('tasks');
-    const already = all.some((t) => !t.done && t.id !== task.id && t.title === task.title
-      && repeatOf(t) === repeatOf(task) && t.dueDate === dueDate);
-    if (already) return null;
-    // The reminder keeps the same gap before the due moment (e.g. 10 min before 7:30 pm).
-    const reminderAt = task.reminderAt && task.dueDate
-      ? shiftMinutes(`${dueDate} ${task.dueTime || '00:00'}`, -minutesBetween(task.reminderAt, dueMoment(task)))
-      : null;
-    return add('tasks', {
-      title: task.title,
-      notes: task.notes || '',
-      dueDate,
-      dueTime: task.dueTime || null,
-      reminderAt,
-      priority: priorityOf(task),
-      repeat: repeatOf(task),
-      done: false,
-      doneAt: null,
-    });
-  }
 
   async function toggleDone(task) {
     const nowDone = !task.done;
@@ -641,6 +644,7 @@ export async function render(root) {
   }
 
   async function refresh() {
+    drawExtrasHook?.(); // TSK-R1: frog & counts follow the list
     const now = today();
     const tasks = await listAll('tasks');
     const groups = { today: [], upcoming: [], nodate: [], done: [] };
@@ -691,14 +695,31 @@ export async function render(root) {
     })));
   }
 
+  // TSK-R1: 🐸 frog, 🍅 focus timer and ⚡ quick tasks on top; the full add form folds away (➕ Task is quicker).
+  const extrasBox = el('div', { className: 'stack' });
+  const drawExtras = async () => { extrasBox.replaceChildren(...await rd.extras(drawExtras)); };
+  drawExtrasHook = () => { if (extrasBox.isConnected) drawExtras(); };
   root.append(el('div', { className: 'mod-tasks stack' }, [
-    card({ title: 'Add a task', module: 'tasks', children: [addForm] }),
+    extrasBox,
     card({ title: 'My tasks', module: 'tasks', children: [el('div', { className: 'stack' }, [
       el('div', { className: 'btn-row btn-row--grid', role: 'group', 'aria-label': 'Which tasks to show' }, viewButtons),
       countNote,
       listBox,
     ])] }),
+    card({ title: 'Add a task (all options: repeat, reminders)', module: 'tasks', children: [el('details', { className: 'drawer' }, [
+      el('summary', { className: 'drawer__summary' }, [el('span', { text: 'Open the full form' }), el('span', { className: 'drawer__chev', text: '▾' })]),
+      el('div', { className: 'drawer__body' }, [addForm]),
+    ])] }),
   ]));
+  const onTask = async () => {
+    if (!extrasBox.isConnected) { document.removeEventListener('taskchange', onTask); return; }
+    await refresh();
+    drawExtras();
+  };
+  document.addEventListener('taskchange', onTask);
 
   await refresh();
+  await drawExtras();
 }
+
+export { composer } from './redesign.js';

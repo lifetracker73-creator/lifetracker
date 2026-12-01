@@ -2722,3 +2722,17 @@ lists with edit / finish are kept)
 
 **Saved data:** period settings get `basis`, `manualCycle`, `manualPeriod` (never synced). Files: new
 `period/redesign.js`; `period/index.js`, `core/cycle.js`, `core/styles.css`, `sw.js`.
+
+## TSK-R1: ✅ Tasks redesign (1 Dec 2026)
+**Built** (lists, priorities, repeats, reminders and calendar files are kept)
+- 🐸 #1 Eat-The-Frog card on top: the most important open task (high priority first, then overdue / due today), with
+  "✓ Eaten!" (confetti, repeating tasks get their next date) and "🍅 Focus on it".
+- 🍅 Focus timer: 25m Focus / 15m / 5m Break, keeps running if you leave, buzzes and cheers when done.
+- ⚡ Quick tasks: 1-tap presets added for today (📞 Call back, 🛒 Buy groceries, 💸 Pay a bill, 📧 Reply to emails,
+  🧹 Tidy up, 💊 Refill medicine), with today's done / open counts.
+- ➕ Task: title, 🔴 / 🟡 / 🟢 priority pills, Today / Tomorrow / No date, optional time and notes. The full add form
+  (repeat, reminders) is folded below the list.
+- Ticking tasks from Home stories or "Text your day" now saves the finish time the same way the Tasks list does.
+
+**Saved data:** tasks settings get `pomo` (the running timer). Files: new `tasks/redesign.js`; `tasks/index.js`,
+`core/aura.js`, `core/braindump.js`, `core/homefeed.js`, `core/styles.css`, `sw.js`.

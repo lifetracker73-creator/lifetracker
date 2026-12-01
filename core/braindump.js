@@ -105,8 +105,8 @@ export async function parse(text) {
       const open = tasks.filter((t) => !t.done);
       const match = (words && open.find((t) => t.title.toLowerCase().includes(words)))
         || (/frog/.test(c) ? open.sort((a, b) => ({ high: 0, normal: 1, low: 2 }[a.priority] ?? 1) - ({ high: 0, normal: 1, low: 2 }[b.priority] ?? 1))[0] : null);
-      if (match) push('tasks', `✅ ${match.title}`, () => update('tasks', match.id, { done: true, doneAt: new Date().toISOString() }));
-      else if (words) push('tasks', `✅ ${words} (new, done)`, () => add('tasks', { title: words[0].toUpperCase() + words.slice(1), priority: 'normal', repeat: 'none', done: true, doneAt: new Date().toISOString(), dueDate: today() }));
+      if (match) push('tasks', `✅ ${match.title}`, () => update('tasks', match.id, { done: true, doneAt: nowDateTime() }));
+      else if (words) push('tasks', `✅ ${words} (new, done)`, () => add('tasks', { title: words[0].toUpperCase() + words.slice(1), priority: 'normal', repeat: 'none', done: true, doneAt: nowDateTime(), dueDate: today() }));
       continue;
     }
     // 😴 sleep and naps
