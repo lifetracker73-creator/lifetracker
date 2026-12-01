@@ -2706,3 +2706,19 @@ lists with edit / finish are kept)
 **Saved data:** products may get `pricePaise` and `lastsDays`; purchases are Money expenses with
 `linkedSource: { type: 'skincare', id }`; photos are phone-only files marked `skinPhoto`. Files: new
 `skincare/redesign.js`; `skincare/index.js`, `medical/index.js` (photo-safe clean-up), `core/styles.css`, `sw.js`.
+
+## PER-R1 + PER-R2: 🌸 Period tracker redesign (1 Dec 2026)
+**Built** (day log, calendar, averages and irregular notes, doctor export, reminders and settings are kept)
+- Tabs as sub-tab pills: 🌸 Cycle | 🗓️ Forecast | 📜 History | ⚙️ Settings (old links `today` / `calendar` / `cycles`
+  still work).
+- Cycle: soft countdown ring ("N days to period", "Day N of your period", or "N d later than expected"), one big
+  🩸 Period Started Today / ✓ Period Ended (Undo), rhythm strip (Next Period, Ovulation Est. −14 d, Cycle Span) with the
+  arithmetic explained in one line, optional 1-tap chips (Light / Medium / Heavy on period days, Cramps, Fine) saved to
+  the day log. No questions, no invasive prompts. The full day log stays below.
+- Forecast: next 4 cycles (period days, ovulation estimate, days to go; starts from today when late) above the calendar.
+- History: every period with start → end, length and the gap from the one before (✏️ change / 🗑️ delete with Undo),
+  "+ Log Past Period", and the Forecast basis: 📊 Auto-avg (your logged gaps, gaps over 90 days left out) or ✋ Manual
+  with − / + cycle length and period duration. The basis is used everywhere (Home, calendar, reminders, export).
+
+**Saved data:** period settings get `basis`, `manualCycle`, `manualPeriod` (never synced). Files: new
+`period/redesign.js`; `period/index.js`, `core/cycle.js`, `core/styles.css`, `sw.js`.

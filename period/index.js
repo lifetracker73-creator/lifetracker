@@ -9,7 +9,8 @@
 // PER-4: 🗓️ Calendar: month grid with period days, logged days, expected period and fertile window (estimates).
 // Tapping a past day or today opens ☀️ Today with that day picked; a future day just says what's expected there.
 // PER-6: 📊 Cycles: "Export for my doctor" (range, Excel file, printable page for PDF).
-import { el, card, button, input, list, listItem, emptyState, toast } from '../core/ui.js';
+import { el, card, button, input, list, listItem, emptyState, toast, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
 import { makeXlsx, saveFile } from '../core/xlsx.js';
 import { today, formatDate, addDays, addMonths, monthStart, monthEnd, weekStart, dateRange, formatMonth, formatTime } from '../core/dates.js';
 import {
@@ -27,37 +28,43 @@ const TABS = [['today', '☀️ Today'], ['calendar', '🗓️ Calendar'], ['cyc
 export async function render(root, { path = [] } = {}) {
   const page = el('div', { className: 'mod-period stack' });
   root.append(page);
-  let tab = TABS.some(([k]) => k === path[0]) ? path[0] : 'today';
-
-  const buttons = TABS.map(([key, label]) => {
-    const b = button({ label, variant: key === tab ? 'primary' : 'secondary', onClick: () => { history.replaceState(null, '', `#/period/${key}`); openTab(key); } });
-    b.dataset.tab = key;
-    return b;
+  // PER-R1 / PER-R2: 🌸 Cycle (was ☀️ Today) | 🗓️ Forecast (was Calendar) | 📜 History (was Cycles) | ⚙️ Settings.
+  // The old addresses still work: today → cycle, calendar → forecast, cycles → history.
+  const ALIAS = { cycle: 'today', forecast: 'calendar', history: 'cycles' };
+  const LABELS = { today: '🌸 Cycle', calendar: '🗓️ Forecast', cycles: '📜 History', settings: '⚙️ Settings' };
+  const start = ALIAS[path[0]] || path[0];
+  let tab = TABS.some(([k]) => k === start) ? start : 'today';
+  const bar = subTabs({
+    tabs: TABS.map(([key]) => ({ key, label: LABELS[key] })), active: tab, label: 'Period tracker sections',
+    onChange: (key) => { history.replaceState(null, '', `#/period/${key}`); openTab(key); },
   });
+  bar.classList.add('no-print');
   const body = el('div', { className: 'stack' });
-  page.append(el('div', { className: 'btn-row btn-row--grid no-print', role: 'group', 'aria-label': 'Period tracker view' }, buttons), body);
+  page.append(bar, body);
 
   let ticket = 0;
   // PER-4: `opts` carries a day picked on the Calendar (or a month to show); a tab can set args.focus to scroll after drawing.
   const jump = (k, o) => { history.replaceState(null, '', `#/period/${k}`); return openTab(k, o); };
   async function openTab(key, opts = {}) {
     tab = key;
+    bar.setActive(key);
     const mine = ++ticket;
-    for (const b of buttons) {
-      const on = b.dataset.tab === key;
-      b.classList.toggle('btn--primary', on);
-      b.classList.toggle('btn--secondary', !on);
-      b.setAttribute('aria-pressed', String(on));
-    }
+    const redraw = () => openTab(tab);
     const draw = { today: todayTab, calendar: calendarTab, cycles: cyclesTab, settings: settingsTab }[key];
+    const extra = { today: rd.cycleExtras, calendar: rd.forecastExtras, cycles: rd.historyExtras }[key];
     const args = { ...opts, openTab: jump };
+    const extras = extra && !opts.report ? await extra(redraw) : [];
     const nodes = await draw(args);
     if (mine !== ticket) return;
-    body.replaceChildren(...nodes);
+    body.replaceChildren(...extras, ...nodes);
     if (args.focus) args.focus();
   }
+  const onPeriod = () => { if (!bar.isConnected) { document.removeEventListener('periodchange', onPeriod); return; } openTab(tab); };
+  document.addEventListener('periodchange', onPeriod);
   await openTab(tab);
 }
+
+export { composer } from './redesign.js';
 
 // ---------- ☀️ Today (PER-1) ----------
 async function todayTab(opts = {}) {
@@ -292,7 +299,7 @@ async function todayTab(opts = {}) {
   const logCard = card({ title: 'How are you?', module: 'period', children: [dayField, logBox] });
   if (opts.day) opts.focus = () => logCard.scrollIntoView({ block: 'start' });
   return [
-    card({ title: 'Right now', module: 'period', children: [nowBox] }),
+    // PER-R1: the "Right now" card is replaced by the new countdown ring and big button above.
     logCard,
     card({ title: 'Please note', module: 'period', children: [el('p', { className: 'period-note', text: ESTIMATE_NOTE })] }),
     card({ title: 'Your periods', module: 'period', children: [pastBox] }),

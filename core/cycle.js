@@ -17,7 +17,14 @@ export const ESTIMATE_NOTE = 'Predictions are estimates. Don’t rely on them fo
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /** Every saved period, newest first. */
+// PER-R2: forecast basis. 'auto' = averages of your logged cycles; 'manual' = your own cycle and period length.
+let manualBasis = null;
+export function useBasis(s) {
+  manualBasis = s?.basis === 'manual' && Number(s.manualCycle) > 0 ? { cycle: Number(s.manualCycle), period: Number(s.manualPeriod) || DEFAULT_PERIOD } : null;
+}
+
 export async function loadPeriods() {
+  useBasis(await getSettings('period', {}).catch(() => null)); // PER-R2: keep the forecast basis fresh
   return (await list('periods')).sort((a, b) => b.startDate.localeCompare(a.startDate));
 }
 
@@ -241,8 +248,8 @@ export function cycleStats(periods, day = today()) {
   const ended = periods.filter((p) => p.endDate).slice(0, LAST_N).map((p) => periodLength(p));
   const enoughCycles = counted.length >= 2;
   const enoughPeriods = ended.length >= 2;
-  const avgCycle = enoughCycles ? average(counted) : DEFAULT_CYCLE;
-  const avgPeriod = enoughPeriods ? average(ended) : DEFAULT_PERIOD;
+  const avgCycle = manualBasis ? manualBasis.cycle : enoughCycles ? average(counted) : DEFAULT_CYCLE;
+  const avgPeriod = manualBasis ? manualBasis.period : enoughPeriods ? average(ended) : DEFAULT_PERIOD;
 
   const reasons = irregularReasons(counted, ended);
 
