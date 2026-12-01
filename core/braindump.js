@@ -2,13 +2,13 @@
 // "Drank 500ml water, had dal rice for lunch, spent 250 on auto, did 30 min gym and finished night
 // skincare". A simple offline sentence reader (no internet, no AI) finds the actions for each space,
 // shows them as pills you can switch off, then logs them all at once with a combo cheer.
-// 🎙️ Voice typing uses the phone's own speech feature, only if you switch it on in 🍄 Me.
+// 🎙️ Voice typing uses the phone's own speech feature where the phone supports it (asks once first).
 import { el, button, bottomSheet } from './ui.js';
 import { add, update, list, listByDate, getSettings, saveSettings } from './storage.js';
 import { today, nowTime, nowDateTime, currentHour } from './dates.js';
 import { formatMl, formatMoney, formatNumber } from './format.js';
 import { quickExpense } from './moneylink.js';
-import { quip, cheer, confetti, bias, floatXp, getHumor } from './fx.js';
+import { quip, cheer, confetti, bias, floatXp, getHumor, setHumor } from './fx.js';
 import { addBonusXp } from './xp.js';
 import * as skin from './skincare.js';
 
@@ -208,52 +208,20 @@ export async function openBrainDump(prefill = '') {
     if (!location.hash || location.hash === '#/' || location.hash === '#') window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
 
-  // 🎙️ Voice: the phone's own speech feature, only if switched on in Me (it may use the internet).
-  const humor = await getHumor();
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const micLabel = el('span', { text: '🎙️ Voice' });
-  const wave = el('span', { className: 'dump__wave', 'aria-hidden': 'true' }, [el('i'), el('i'), el('i'), el('i'), el('i')]);
-  let rec = null;
-  const mic = el('button', {
-    type: 'button', className: 'dump__mic',
-    onClick: () => {
-      if (!humor.voice || !Speech) {
-        // Friendly fallback: a little waveform, then a sample phrase. The keyboard's own 🎙️ works too.
-        mic.classList.add('is-listening');
-        micLabel.textContent = 'Listening…';
-        setTimeout(() => {
-          mic.classList.remove('is-listening');
-          micLabel.textContent = '🎙️ Voice';
-          const s = SAMPLES[Math.floor(Math.random() * SAMPLES.length)][1];
-          input.value = input.value ? `${input.value}, ${s}` : s;
-          reparse();
-          cheer(Speech ? '🎙️ Demo phrase added. Turn on voice typing in 🍄 Me to really talk.' : '🎙️ Demo phrase added. Tip: your keyboard\'s mic works here too.');
-        }, 1400);
-        return;
-      }
-      if (rec) { rec.stop(); return; }
-      rec = new Speech();
-      rec.lang = 'en-IN';
-      rec.interimResults = false;
-      mic.classList.add('is-listening');
-      micLabel.textContent = 'Listening… tap to stop';
-      rec.onresult = (e) => {
-        const said = [...e.results].map((r) => r[0].transcript).join(' ');
-        input.value = input.value ? `${input.value}, ${said}` : said;
-        reparse();
-      };
-      rec.onend = () => { rec = null; mic.classList.remove('is-listening'); micLabel.textContent = '🎙️ Voice'; };
-      rec.onerror = () => cheer('Couldn’t hear that. You can type instead 💬');
-      rec.start();
-    },
-  }, [micLabel, wave]);
+  // 🎙️ Voice (fixed 1 Dec 2026): uses the phone's own speech feature. Shown only where the phone supports it.
+  // The first tap asks once (the phone's speech service may send your voice online to turn it into text).
+  const mic = voiceButton({
+    onText: (said) => { input.value = input.value ? `${input.value}, ${said}` : said; reparse(); },
+    onLive: (partial) => { liveText.textContent = partial ? `🎙️ “${partial}”` : ''; },
+  });
+  const liveText = el('p', { className: 'muted dump__live', 'aria-live': 'polite' });
 
   sheet.body.append(
     el('p', { className: 'muted', text: 'Type or say one messy sentence. It\'s split across your spaces right here on your phone.' }),
     el('div', { className: 'pills pills--scroll' }, SAMPLES.map(([label, text]) => el('button', {
       type: 'button', className: 'pill', onClick: () => { input.value = text; reparse(); bias('fogg'); },
     }, [label]))),
-    el('div', { className: 'dump__box' }, [input, el('div', { className: 'dump__row' }, [mic, badgeEl])]),
+    el('div', { className: 'dump__box' }, [input, liveText, el('div', { className: 'dump__row' }, [mic || el('span', { className: 'muted dump__tip', text: 'Tip: your keyboard’s 🎙️ works here too' }), badgeEl])]),
     el('p', { className: 'eyebrow', text: 'Found in your text' }),
     chips,
     submit,
@@ -264,3 +232,73 @@ export async function openBrainDump(prefill = '') {
   setTimeout(() => input.focus(), 120);
 }
 
+
+// ---------- 🎙️ Voice button (fixed 1 Dec 2026) ----------
+// Returns null on phones / browsers without speech recognition (e.g. Firefox, or an iPhone home-screen app),
+// so no button is shown there. Otherwise: first tap asks once, then listens; tap again to stop.
+const VOICE_ERRORS = {
+  'not-allowed': 'The microphone is blocked. Allow the mic for this app in your phone\'s browser settings, then try again.',
+  'service-not-allowed': 'Voice typing isn\'t available here. Your keyboard\'s 🎙️ works in the box too.',
+  'audio-capture': 'No microphone was found.',
+  network: 'Voice typing needs internet on this phone. You can type instead 💬',
+  'no-speech': 'Didn\'t catch anything. Tap 🎙️ and speak a little closer.',
+  aborted: '',
+  'language-not-supported': 'Voice typing in English (India) isn\'t available on this phone.',
+};
+
+function voiceButton({ onText, onLive }) {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return null;
+  const label = el('span', { text: '🎙️ Voice' });
+  const wave = el('span', { className: 'dump__wave', 'aria-hidden': 'true' }, [el('i'), el('i'), el('i'), el('i'), el('i')]);
+  const btn = el('button', { type: 'button', className: 'dump__mic', 'aria-pressed': 'false' }, [label, wave]);
+  let rec = null;
+  let finalText = '';
+  const idle = () => { rec = null; btn.classList.remove('is-listening'); btn.setAttribute('aria-pressed', 'false'); label.textContent = '🎙️ Voice'; onLive(''); };
+  const listen = () => {
+    try {
+      rec = new Speech();
+      rec.lang = 'en-IN';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      finalText = '';
+      rec.onresult = (e) => {
+        let live = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) finalText += `${t} `; else live += t;
+        }
+        onLive(live || finalText.trim());
+      };
+      rec.onerror = (e) => {
+        const msg = VOICE_ERRORS[e.error] ?? 'Voice typing stopped. You can type instead 💬';
+        if (msg) cheer(msg);
+        if (e.error === 'service-not-allowed') btn.hidden = true;
+      };
+      rec.onend = () => { const said = finalText.trim(); idle(); if (said) onText(said); };
+      rec.start();
+      btn.classList.add('is-listening');
+      btn.setAttribute('aria-pressed', 'true');
+      label.textContent = 'Listening… tap to stop';
+    } catch (err) {
+      console.error(err);
+      idle();
+      cheer('Voice typing couldn\'t start here. Your keyboard\'s 🎙️ works in the box too.');
+    }
+  };
+  btn.addEventListener('click', async () => {
+    if (rec) { rec.stop(); return; }
+    const humor = await getHumor();
+    if (humor.voice) { listen(); return; }
+    // Ask once: the phone's speech service may send the voice online to turn it into text.
+    const sheet = bottomSheet({ title: '🎙️ Use voice typing?', module: 'home' });
+    sheet.body.append(
+      el('p', { text: 'Your phone\'s own speech service (Google or Apple) turns what you say into text. It may send your voice over the internet to do that. Nothing else leaves the app.' }),
+      button({ label: 'Yes, use my voice', variant: 'primary', block: true, onClick: async () => { await setHumor({ voice: true }); sheet.close(); listen(); } }),
+      button({ label: 'Not now', variant: 'ghost', block: true, onClick: () => sheet.close() }),
+    );
+    sheet.open();
+  });
+  return btn;
+}

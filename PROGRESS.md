@@ -2863,3 +2863,13 @@ error, Home note / rings / aura buttons, Me without bias toasts and order of spa
   version by itself and reloads. If that doesn't help, it shows the error details and a "🔄 Repair app" button that
   clears only the saved copy of the app files (not your entries) and reloads.
 - Files: `core/router.js`, `core/styles.css`.
+
+## Voice button fix (1 Dec 2026)
+- 💬 Text your day: the 🎙️ Voice button used to play a pretend demo unless voice typing was switched on in 🍄 Me,
+  and its errors were unclear. Now it really listens on phones that support it (Chrome on Android).
+- The first tap asks once ("Use voice typing?") because the phone's speech service may send the voice online.
+- Words show live while you speak; tap again to stop. Clear messages if the mic is blocked, nothing was heard,
+  or there's no internet.
+- On phones without speech support (e.g. iPhone home-screen app, Firefox) the button is hidden and a tip
+  suggests the keyboard's own 🎙️ instead.
+- Known issue: the real mic can't be tested on the laptop preview; check it on the phone.

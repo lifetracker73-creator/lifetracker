@@ -2624,6 +2624,9 @@ a.btn { text-decoration: none; }
 .dump__wave { display: none; align-items: center; gap: 2px; height: 16px; }
 .dump__wave i { width: 3px; height: 30%; border-radius: 2px; background: var(--ink-home); }
 .dump__mic.is-listening .dump__wave { display: inline-flex; }
+.dump__live { min-height: 0; margin: var(--space-1) 0 0; font-size: var(--font-size-xs); }
+.dump__live:empty { display: none; }
+.dump__tip { font-size: var(--font-size-xs); }
 @media (prefers-reduced-motion: no-preference) {
   .dump__mic.is-listening .dump__wave i { animation: wave 0.8s ease-in-out infinite; }
   .dump__wave i:nth-child(2) { animation-delay: 0.1s !important; }

@@ -81,7 +81,7 @@ async function vibeCard() {
       }),
       toggleRow({
         title: '🎙️ Voice typing in "Text your day"',
-        note: 'Uses your phone\'s own speech feature, which may send your voice to Google or Apple to turn it into text. Off = typing only.',
+        note: 'Uses your phone\'s own speech feature, which may send your voice to Google or Apple to turn it into text. Off = it asks you before using the mic.',
         value: Boolean(humor.voice), onToggle: (on) => setHumor({ voice: on }),
       }),
     ])],
