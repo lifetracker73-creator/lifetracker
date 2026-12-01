@@ -92,7 +92,7 @@ const migrations = [
     // Drawers added by later versions are made by their own step below (on a new phone too).
     for (const later of ['visits', 'splitGroups', 'splitItems', 'loans', 'gymSessions', 'gymSets', 'gymExercises', 'gymRoutines',
       'findoutProfile', 'findoutExpenses', 'findoutScreen', 'skinProducts', 'skinRoutines', 'skinChecks',
-      'periods', 'periodDays']) {
+      'periods', 'periodDays', ...REDESIGN_STORES.map(([name]) => name)]) {
       delete v1[later];
     }
     for (const [name, { dateField }] of Object.entries(v1)) {
@@ -198,12 +198,17 @@ const migrations = [
   // the ☁️ and 📊 OFF lists (nothing of it goes to Google or Excel until you switch it on).
   (db, tx) => {
     for (const [name, dateField] of REDESIGN_STORES) {
+      if (db.objectStoreNames.contains(name)) continue; // already made (safety net)
       const store = db.createObjectStore(name, { keyPath: 'id' });
       if (dateField) store.createIndex('date', dateField);
     }
     const settings = tx.objectStore(SETTINGS);
-    const req = settings.get('privacy');
-    req.onsuccess = () => { if (req.result) settings.put(periodStartsOff(req.result, 'philosophy')); };
+    // Read the privacy row only after the step before (migration 11) has saved its change: a first quick request
+    // waits its turn behind it, so both changes are kept when a phone jumps several versions at once.
+    settings.count().onsuccess = () => {
+      const req = settings.get('privacy');
+      req.onsuccess = () => { if (req.result) settings.put(periodStartsOff(req.result, 'philosophy')); };
+    };
   },
 ];
 

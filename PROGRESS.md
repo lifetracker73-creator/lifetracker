@@ -2831,3 +2831,14 @@ error, Home note / rings / aura buttons, Me without bias toasts and order of spa
 **Known issues**
 - "⬇️ Image" wasn't run all the way in the test browser (it would download a file); please try it on your phone.
 - The PIN is a peek-stopper, not encryption: data stays readable to anyone with the phone's files.
+
+## Fix after v46 (1 Dec 2026): app didn't open on a fresh install
+- Cause: on a brand-new install, the first storage step already made the 12 new redesign drawers, so the later upgrade
+  step (version 12) tried to make them again and stopped with an error ("Something went wrong"). Phones upgrading from
+  v31 were not affected by this part.
+- Fix: the first step now leaves those drawers to step 12, and step 12 skips any drawer that already exists.
+- Also fixed: when a phone jumps several versions at once, the Period and the Philosophy "start OFF" privacy changes are
+  now both kept (before, the second could overwrite the first).
+- Checked: a fresh install opens (welcome shows, version 12, no errors); a copy of a v31-style database with fake
+  entries upgrades to version 12 with every entry kept and both privacy changes in place.
+- Files: `core/storage.js`.
