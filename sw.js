@@ -72,6 +72,7 @@ const FILES = [
   './findout/index.js',
   './skincare/index.js',
   './period/index.js',
+  './food/redesign.js',
   './philosophy/index.js',
 
   // icons

@@ -14,7 +14,8 @@
 //         food (the log entry has `recipeId` instead of `foodId`, with its own copy of the nutrients).
 // FOOD-6: History: kcal and protein bar charts for the last 7 or 30 days with target lines, and
 //         daily averages over the days that have food logged. Worked out on screen; nothing saved.
-import { card, button, input, list, listItem, emptyState, toast, progressBar, el } from '../core/ui.js';
+import { card, button, input, list, listItem, emptyState, toast, progressBar, el, subTabs } from '../core/ui.js';
+import * as rd from './redesign.js';
 import {
   add, get, update, remove, restore, list as listAll, listByDate, getSettings, saveSettings,
 } from '../core/storage.js';
@@ -700,7 +701,7 @@ function recipeFields(values = {}, getFoods) {
   };
 }
 
-export async function render(root) {
+export async function render(root, { path = [] } = {}) {
   let foods = await listAll('foods');
   let editingId = null;
   let extras = (await getSettings('food', { customMicros: [] })).customMicros || [];
@@ -1654,15 +1655,13 @@ export async function render(root) {
   macrosTitle = macrosCard.querySelector('.card__title > span:last-child');
   const microsCard = card({ title: "Today's vitamins & minerals", module: 'food', children: [microsBox, microsNote] });
   microsTitle = microsCard.querySelector('.card__title > span:last-child');
-  root.append(el('div', { className: 'mod-food stack' }, [
-    card({ title: 'Log food', module: 'food', children: [logForm] }),
-    macrosCard,
-    microsCard,
-    card({ title: 'Food log', module: 'food', children: [el('div', { className: 'stack' }, [
-      el('div', { className: 'month-nav' }, [prevDay, dayLabel, nextDay]),
-      logListBox,
-    ])] }),
-    card({ title: 'History', module: 'food', children: [el('div', { className: 'stack' }, [
+  // FOOD-R1…R4: the cards are shared out over 5 tabs; each tab also gets its new pieces from redesign.js.
+  const logCard = card({ title: 'Log from your library', module: 'food', children: [logForm] });
+  const foodLogCard = card({ title: 'Food log', module: 'food', children: [el('div', { className: 'stack' }, [
+    el('div', { className: 'month-nav' }, [prevDay, dayLabel, nextDay]),
+    logListBox,
+  ])] });
+  const oldHistoryCard = card({ title: 'Longer history', module: 'food', children: [el('div', { className: 'stack' }, [
       el('div', { className: 'stack' }, [
         el('p', { className: 'progress-note', text: 'Days to show' }),
         el('div', { className: 'btn-row', role: 'group', 'aria-label': 'Days to show' }, rangeButtons),
@@ -1672,22 +1671,65 @@ export async function render(root) {
       el('h3', { className: 'list-group__title' }, [el('span', { text: 'Protein per day' })]),
       historyCharts.proteinG.box,
       averageText,
-    ])] }),
-    card({ title: 'My daily targets', module: 'food', children: [targetsForm] }),
-    card({ title: 'Add a food', module: 'food', children: [addBox] }),
-    card({ title: 'My foods', module: 'food', children: [el('div', { className: 'stack' }, [search, countLine, listBox])] }),
-    card({ title: 'My recipes', module: 'food', children: [el('div', { className: 'stack' }, [
-      el('p', { className: 'progress-note', text: 'Put foods from your library together into one dish, then log it like a food.' }),
-      recipeAddBox,
-      el('h3', { className: 'list-group__title' }, [el('span', { text: 'Saved recipes' })]),
-      recipeListBox,
-    ])] }),
-    card({ title: 'My extra nutrients', module: 'food', children: [el('div', { className: 'stack' }, [
+    ])] });
+  const panels = {
+    today: [logCard, foodLogCard],
+    micros: [macrosCard, microsCard, card({ title: 'My extra nutrients', module: 'food', children: [el('div', { className: 'stack' }, [
       el('p', { className: 'progress-note', text: 'Your own vitamins and minerals. Each one gets a box in every food, under "Vitamins & minerals".' }),
       extraForm,
       extraListBox,
-    ])] }),
-  ]));
+    ])] })],
+    recipes: [
+      card({ title: 'My recipes', module: 'food', children: [el('div', { className: 'stack' }, [
+        el('p', { className: 'progress-note', text: 'Put foods from your library together into one dish, then log it like a food.' }),
+        recipeAddBox,
+        el('h3', { className: 'list-group__title' }, [el('span', { text: 'Saved recipes' })]),
+        recipeListBox,
+      ])] }),
+      card({ title: 'Add a food to your library', module: 'food', children: [addBox] }),
+      card({ title: 'Food library', module: 'food', children: [el('div', { className: 'stack' }, [search, countLine, listBox])] }),
+    ],
+    history: [oldHistoryCard],
+    goals: [card({ title: 'My daily targets', module: 'food', children: [targetsForm] })],
+  };
+  const extrasFor = { today: rd.todayExtras, micros: rd.microsExtras, recipes: rd.recipesExtras, history: rd.historyExtras, goals: rd.goalsExtras };
+  const TABS = [
+    { key: 'today', label: '🍽️ Today' }, { key: 'micros', label: '💊 Micros' }, { key: 'recipes', label: '🍲 Recipes' },
+    { key: 'history', label: '📊 History' }, { key: 'goals', label: '🎯 Goals' },
+  ];
+  let tab = TABS.some((t) => t.key === path[0]) ? path[0] : 'today';
+  const extrasBox = el('div', { className: 'stack' });
+  const panelBox = el('div', { className: 'stack' });
+  async function drawTab() {
+    const parts = await extrasFor[tab](() => drawTab());
+    extrasBox.replaceChildren(...parts);
+    panelBox.replaceChildren(...panels[tab]);
+  }
+  const bar = subTabs({
+    tabs: TABS, active: tab, label: 'Food sections',
+    onChange: (key) => { tab = key; history.replaceState(null, '', `#/food${key === 'today' ? '' : `/${key}`}`); drawTab(); },
+  });
+  root.append(el('div', { className: 'mod-food stack' }, [bar, extrasBox, panelBox]));
+  // Logged from a sheet, Home or another tab: refresh the old cards and the new pieces.
+  const onFood = async () => {
+    if (!root.isConnected || !bar.isConnected) { document.removeEventListener('foodchange', onFood); return; }
+    foods = await listAll('foods');
+    recipes = await listAll('recipes');
+    await refresh();
+    await refreshRecipes();
+    await refreshLog();
+    drawTab();
+  };
+  document.addEventListener('foodchange', onFood);
   await refresh();
   await refreshLog();
+  await drawTab();
 }
+
+export { composer } from './redesign.js';
+
+// FOOD-R1…R4: shared with food/redesign.js (the new tabs, quality score, supplements, combiner, composer).
+export {
+  NUTRIENTS, MACROS, MICROS, nutrientsFor, recipeAsFood, isBlank, round, MEALS, mealForHour, DEFAULT_TARGETS,
+  foodFields, foodTitle, amountText,
+};

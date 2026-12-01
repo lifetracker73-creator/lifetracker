@@ -2537,3 +2537,29 @@ Files: `water/index.js` (rewritten), `core/buddy.js`, `core/styles.css`.
 
 **Known issues**
 - The goal shown elsewhere in older cards uses the base goal without boosts.
+
+## FOOD-R1…R4: 🍱 Food redesign (1 Dec 2026)
+**Built** (the food library, recipes, targets and nutrient maths from FOOD-1…12 are kept and reused)
+- Tabs 🍽️ Today | 💊 Micros | 🍲 Recipes | 📊 History | 🎯 Goals (`#/food/<tab>`). The old cards are shared out over
+  the tabs (Log from your library and Food log on Today; macros/vitamins tables and your extra nutrients on Micros;
+  My recipes, Add a food and Food library on Recipes; Longer history on History; My daily targets on Goals).
+- Today: calories ring, 🌟 Calorie Quality Score 0–100 (protein share 35, fibre per 1000 kcal 25, vitamin & mineral
+  coverage 30, less sugar/saturated fat 10) with kind words, protein/carbs/fat/fibre bars, workout-day bonus line,
+  synergy nudge (e.g. protein recovery), Quick log: meal and 0.5×/1×/1.5×/2× portion chips, 1-tap saved recipes,
+  🔁 Same as yesterday, ➕ Meal.
+- 🍳 Logging a saved recipe offers "Sweep ₹X to Savings Jar" (eating-out price is set in Goals, ₹150 to start); the
+  money goes into the first home-cooking jar (made if needed).
+- Micros: 10 vitamins/minerals with whole food (amber) vs supplement (purple) stacked bars, your own nutrients too,
+  biggest 3 gaps with Indian food ideas, daily supplement checklist (Omega-3, Vitamin D3, Creatine, Whey to start) and
+  "+ Add a supplement".
+- Recipes: Recipe combiner — search your library, ±0.5× servings, live calories, macros, micros and quality, save
+  (saved the same way as FOOD-5 recipes).
+- History: 7-day chart switching 🔥 Calories / 🌟 Quality; tap a day to see its meals with "Log today".
+- Goals: 1-tap 🔥 Lean Cut / ⚖️ Balanced / 💪 Muscle (from your latest weight), 🏋️ Auto-Sync with Gym log switch,
+  eating-out price.
+- ➕ Meal: 🍽️ Log (search foods and recipes, meal, portion, Same as yesterday), ➕ Add food (full food form including
+  "＋ Add your own" micronutrient), 🍲 Recipe (the combiner).
+
+**Saved data:** new food settings `supplements`, `gymSync`, `eatOutPaise`, `preset`; supplements ticked go in the new
+`suppDoses` drawer. Food entries from "Text your day" have only a name (and kcal if typed). Files: new
+`food/redesign.js`; `food/index.js` (tabs at the end, helpers exported), `core/styles.css`, `sw.js`.
